@@ -256,6 +256,11 @@ func post(_ port: UInt16, _ path: String, _ headers: [String: String] = [:]) asy
         arguments += ["-H", "\(name): \(value)"]
     }
     arguments += ["-d", #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#]
-    let output = await Task.detached { [arguments] in run("/usr/bin/curl", arguments, limit: 20) }.value
+    // On a thread of its own: a wait on the shared ones would hold up the gateway that has to answer.
+    let output = await withCheckedContinuation { continuation in
+        Thread.detachNewThread { [arguments] in
+            continuation.resume(returning: run("/usr/bin/curl", arguments, limit: 20))
+        }
+    }
     return Int(String(decoding: output ?? Data(), as: UTF8.self)) ?? 0
 }
