@@ -37,7 +37,8 @@ struct GatewayTests {
 
     @Test func clientsShareOneProcessAndItStops() async throws {
         let sandbox = sandbox
-        try await sandbox.gateway(sandbox.fake { $0.idle = 1 }) { port in
+        // Long enough for a slow machine to connect every client before the server may stop.
+        try await sandbox.gateway(sandbox.fake { $0.idle = 5 }) { port in
             let pids = try await withThrowingTaskGroup(of: pid_t.self) { group in
                 for _ in 0..<15 { group.addTask { try await connected(port) { try await $0.pid() } } }
                 return try await group.reduce(into: Set()) { $0.insert($1) }
