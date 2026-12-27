@@ -1,3 +1,5 @@
+# Fast and free: a job whose inputs already passed on `main` stops at once, dependencies come built from
+# the cache, and a release takes the archive that was made here instead of building it again.
 name: Checks
 
 on:
@@ -5,6 +7,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -18,30 +21,106 @@ env:
 
 jobs:
   test:
+    name: ${{ matrix.name }}
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        sanitizer: ["", "--sanitize=thread"]
+        include:
+          - name: tests
+          - name: races
+            flags: --sanitize=thread
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      # Everything that can change a result, and nothing else: an edit of the README runs no tests.
+      - &inputs
+        name: Fingerprint the inputs
+        id: inputs
+        run: |
+          git ls-tree HEAD .github/workflows/check.yml .swift-format LICENSE Localization Package.resolved \
+            Package.swift Packaging Scripts Sources Tests THIRD_PARTY_NOTICES.md assets/icon-1024.png |
+            shasum -a 256 | sed 's/ .*//; s/^/hash=/' >> "$GITHUB_OUTPUT"
+      - name: Did these inputs pass before?
+        id: passed
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .passed
+          key: passed-${{ matrix.name }}-${{ steps.inputs.outputs.hash }}
+          lookup-only: true
+      - name: Take built dependencies
+        id: build
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .build
+          key: build-${{ matrix.name }}-26.3-${{ hashFiles('Package.resolved') }}
       - run: swift format lint -s -r Sources Tests Package.swift Scripts/artwork.swift
-        if: matrix.sanitizer == ''
-      - run: swift test ${{ matrix.sanitizer }}
+        if: steps.passed.outputs.cache-hit != 'true' && matrix.name == 'tests'
+      - run: swift test --disable-index-store ${{ matrix.flags }}
+        if: steps.passed.outputs.cache-hit != 'true'
+      - run: touch .passed
+      - name: Remember the pass
+        if: github.ref == 'refs/heads/main' && steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .passed
+          key: passed-${{ matrix.name }}-${{ steps.inputs.outputs.hash }}
+      - name: Keep built dependencies
+        if: >-
+          github.ref == 'refs/heads/main' && steps.passed.outputs.cache-hit != 'true' &&
+          steps.build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .build
+          key: build-${{ matrix.name }}-26.3-${{ hashFiles('Package.resolved') }}
 
   bundle:
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - *checkout
+      - *inputs
+      - name: Take the finished archive
+        id: archive
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          persist-credentials: false
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
+          key: archive-${{ steps.inputs.outputs.hash }}
+      - name: Take built dependencies
+        id: build
+        if: steps.archive.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .build
+          key: build-bundle-26.3-${{ hashFiles('Package.resolved') }}
       - run: Scripts/bundle.sh
+        if: steps.archive.outputs.cache-hit != 'true'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Drowse
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
           retention-days: 7
+      - name: Keep the archive
+        if: github.ref == 'refs/heads/main' && steps.archive.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
+          key: archive-${{ steps.inputs.outputs.hash }}
+      - name: Keep built dependencies
+        if: >-
+          github.ref == 'refs/heads/main' && steps.archive.outputs.cache-hit != 'true' &&
+          steps.build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .build
+          key: build-bundle-26.3-${{ hashFiles('Package.resolved') }}

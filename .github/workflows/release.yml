@@ -5,27 +5,34 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
-
-env:
-  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+  contents: read
 
 jobs:
-  release:
-    runs-on: macos-15
-    timeout-minutes: 40
+  # On a commit that passed on `main` this only takes the finished archive.
+  checks:
+    uses: ./.github/workflows/check.yml
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - run: swift test
-      - run: Scripts/bundle.sh
+      - uses: actions/download-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Drowse
+          path: dist
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#v}
           test -f "dist/Drowse-$version.zip"
+          (cd dist && sha256sum -c SHA256SUMS)
           awk -v v="## $version" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           gh release create "$GITHUB_REF_NAME" "dist/Drowse-$version.zip" dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --title "Drowse $version" --notes-file notes.md
