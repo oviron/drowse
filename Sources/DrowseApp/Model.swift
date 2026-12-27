@@ -26,6 +26,20 @@ final class Model {
     /// The server that is being tried out.
     var sharing: String?
     var close: () -> Void = {}
+    var theme = Theme.chosen {
+        didSet {
+            Theme.chosen = theme
+            applyTheme(theme)
+        }
+    }
+    var language = Language.chosen {
+        didSet {
+            guard language != oldValue else { return }
+            Language.chosen = language
+            NSApp.restart()
+        }
+    }
+    var applyTheme: (Theme) -> Void = { _ in }
 
     private let control = Control()
     private var refreshing: Task<Void, Never>?
@@ -189,6 +203,7 @@ final class Model {
         )
         alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.window.appearance = theme.appearance
         guard alert.runModal() == .alertFirstButtonReturn, !busy else { return }
         busy = true
         Task {

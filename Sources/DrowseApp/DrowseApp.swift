@@ -40,12 +40,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         self.item = item
 
         model.close = { [weak self] in self?.popover.performClose(nil) }
+        // Only the panel: the icon has to match the menu bar.
+        model.applyTheme = { [weak self] in self?.popover.appearance = $0.appearance }
+        popover.appearance = model.theme.appearance
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = NSHostingController(rootView: Panel(model: model))
         Task {
             await model.launch()
-            if model.phase == .welcome { toggle() }
+            if model.phase == .welcome || CommandLine.arguments.contains(NSApplication.openPanelArgument) { toggle() }
         }
     }
 

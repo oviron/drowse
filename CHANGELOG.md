@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- **More → Appearance**: light, dark or the same as macOS.
+- **More → Language**: English, Russian or the same as macOS.
+
 ## 0.2.0
 
 A new panel.

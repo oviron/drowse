@@ -9,6 +9,11 @@
 "MCP servers" = "Серверы MCP";
 "Help" = "Справка";
 "More" = "Ещё";
+"Appearance" = "Тема";
+"Same as macOS" = "Как в системе";
+"Light" = "Светлая";
+"Dark" = "Тёмная";
+"Language" = "Язык";
 "New versions" = "Новые версии";
 "Hide this icon until login" = "Скрыть значок до следующего входа";
 "Remove Drowse" = "Удалить Drowse";

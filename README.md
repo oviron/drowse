@@ -33,6 +33,8 @@ eleven open sessions held 6 GB, and almost half of it belonged to idle ones.
    Security**, find Drowse at the bottom and choose **Open Anyway**.
 3. Click **Start Drowse**, then turn on **Sleep automatically**. Nothing sleeps before that.
 
+The panel looks and speaks like your Mac. **More** at the bottom has a light and a dark theme, English and Russian.
+
 With Homebrew:
 
 ```bash

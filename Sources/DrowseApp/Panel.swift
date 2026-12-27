@@ -3,7 +3,7 @@ import SwiftUI
 
 struct Panel: View {
     static let width: CGFloat = 400
-    let model: Model
+    @Bindable var model: Model
 
     /// One height for both pages, so that the panel does not jump under the pointer.
     private var height: CGFloat { min(600, (NSScreen.main?.visibleFrame.height ?? 800) - 40) }
@@ -90,6 +90,18 @@ struct Panel: View {
             Link("Help", destination: URL(string: "https://github.com/oviron/drowse#readme")!)
                 .foregroundStyle(.secondary)
             Menu("More") {
+                Picker("Appearance", selection: $model.theme) {
+                    Text("Same as macOS").tag(Theme.system)
+                    Text("Light").tag(Theme.light)
+                    Text("Dark").tag(Theme.dark)
+                }
+                Picker("Language", selection: $model.language) {
+                    Text("Same as macOS").tag(Language.system)
+                    // Each in its own language, to be found by those who cannot read the current one.
+                    Text(verbatim: "English").tag(Language.en)
+                    Text(verbatim: "Русский").tag(Language.ru)
+                }
+                Divider()
                 Link("New versions", destination: URL(string: "https://github.com/oviron/drowse/releases")!)
                 Button("Hide this icon until login") { NSApp.terminate(nil) }
                 Divider()
