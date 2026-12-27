@@ -26,7 +26,7 @@ struct GatewayTests {
                 #expect(info.instructions == "how to use fake")
                 #expect(info.serverInfo?.version == "1.2.3")
                 let tools = try await client.listTools().tools
-                #expect(tools.map(\.name) == ["pid", "slow", "die", "hang", "wait", "block"])
+                #expect(tools.map(\.name) == ["pid", "slow", "die", "hang", "wait", "block", "farewell"])
             }
         }
         #expect(sandbox.starts == 1)
@@ -127,6 +127,47 @@ struct GatewayTests {
                 await #expect(throws: (any Error).self) { try await first.value }
             }
         }
+    }
+
+    @Test func lastAnswerOfAServerThatExitsArrives() async throws {
+        try await sandbox.gateway(sandbox.fake()) { port in
+            try await connected(port) { client in
+                for _ in 0..<20 {
+                    let answer = try await client.text("farewell")
+                    #expect(answer == "bye")
+                }
+            }
+        }
+    }
+
+    @Test func serialCallsDoNotOverlapAfterATimeout() async throws {
+        try await sandbox.gateway(
+            sandbox.fake {
+                $0.serial = true
+                $0.timeout = 0.5
+            }
+        ) { port in
+            try await connected(port) { client in
+                let before = try await client.pid()
+                await #expect(throws: (any Error).self) { try await client.text("wait") }
+                #expect(try await client.pid() != before)
+                #expect(!isAlive(before))
+            }
+        }
+    }
+
+    @Test func removedServerDoesNotStartAgain() async throws {
+        let backend = Backend(
+            name: "fake", spec: sandbox.fake { $0.serial = true }, environment: [:], paths: sandbox.paths)
+        try sandbox.paths.prepare()
+        let first = Task { try await backend.call(.init(name: "wait")) { _ in } }
+        #expect(await eventually { await backend.status.activeCalls == 1 })
+        let second = Task { try await backend.call(.init(name: "pid")) { _ in } }
+        try await Task.sleep(for: .milliseconds(100))
+        await backend.shutdown(limit: .milliseconds(100))
+        for call in [first, second] { await #expect(throws: (any Error).self) { try await call.value } }
+        #expect(sandbox.starts == 1)
+        #expect(await backend.status.pid == nil)
     }
 
     @Test func hungCallTimesOutAndItsProcessIsReplaced() async throws {

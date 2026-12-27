@@ -30,7 +30,7 @@ What Drowse knows about a session:
 | Is it the same process | start time in that file and in the kernel |
 | When was it last used | the file above, the conversation file and those of its subagents, the desktop app's record |
 | Does it run a command | child processes started from a shell snapshot, as Claude Code starts them |
-| Has it set an alarm | `ScheduleWakeup` and `CronCreate` calls in the conversation since the process started |
+| Has it set an alarm | `ScheduleWakeup` calls, and more `CronCreate` than `CronDelete` calls, since the process started |
 
 The last check happens while the process is stopped with SIGSTOP: if any of its files changed, it is resumed and left
 alone. A process that does not end after SIGTERM is not killed.
@@ -46,6 +46,7 @@ Each server is a `Backend`: a cached list of tools and at most one process.
   modification times of its files; if the stamp differs, the server is started to get a new list.
 - `tools/call` starts the process if needed. Calls run in parallel unless the server is `serial`. A client that
   disconnects does not cancel its call, because a half-done change is worse than a finished one.
+- A `serial` server gets a new process after a call that took too long, so that calls never overlap.
 - After a failed call the process is pinged, unless other calls are using it. No answer means a new process next time.
 - Servers run in their own process group and are stopped as MCP describes: end of input, SIGTERM, SIGKILL.
 
@@ -57,5 +58,5 @@ token from a file with mode 0600.
 
 ## Moving servers
 
-`Clients` replaces only the text of the one entry and leaves the rest of the file byte for byte. The original text goes
-to `moved-servers.json`. When a server is given back, an entry that no longer points at Drowse is left as it is.
+`Clients` replaces only the text of the one entry and leaves the rest of the file byte for byte. The original text is
+written to `moved-servers.json` first. When a server is given back, an entry that no longer points at Drowse is left as it is.

@@ -153,7 +153,7 @@ public actor Daemon {
                 guard let backend = backends[path[1]] else { return HTTPResponse(statusCode: 404) }
                 return HTTPResponse(statusCode: await backend.stopNow() ? 200 : 409)
             case ("GET", ["clients"]):
-                return try Self.json(await Task.detached { [clients] in clients.servers() }.value)
+                return try Self.json(try await Task.detached { [clients] in try clients.servers() }.value)
             case ("POST", ["share"]):
                 return try Self.json(
                     await share(try JSONDecoder().decode(ShareRequest.self, from: request.body ?? Data())))
@@ -202,19 +202,20 @@ public actor Daemon {
             backends[name] = backend
             try change { $0.servers[name] = spec }
         }
-        try clients.move(request.client, request.name, to: name, url: url(name))
+        let isOwn = try same == nil || clients.moves().contains { $0.shared == name && $0.isOwn }
+        try clients.move(request.client, request.name, to: name, url: url(name), isOwn: isOwn)
         return ShareResult(name: name, tools: await backends[name]?.catalog?.tools.count ?? 0)
     }
 
     /// Gives servers back to the clients they came from, and forgets those that nobody uses through Drowse.
     private func unshare(_ name: String?) throws -> [String] {
-        let moves = clients.moves.filter { name == nil || $0.shared == name }
+        let moves = try clients.moves().filter { name == nil || $0.shared == name }
         if let name, moves.isEmpty { throw Clients.Failure("\"\(name)\" was not taken from a client") }
         var kept: [String] = []
-        for move in moves where try !clients.restore(move, url: url(move.shared)) {
+        for move in moves where try !clients.restore(move) {
             kept.append("\(move.client.rawValue): \(move.name) was changed since, so it stays as it is")
         }
-        let gone = Set(moves.map(\.shared))
+        let gone = Set(moves.filter(\.isOwn).map(\.shared))
         for name in gone { if let backend = backends.removeValue(forKey: name) { Task { await backend.discard() } } }
         try change { $0.servers = $0.servers.filter { !gone.contains($0.key) } }
         return kept

@@ -35,7 +35,7 @@ while let line = readLine() {
             "serverInfo": ["name": "fake", "version": "1.2.3"], "instructions": "how to use fake",
         ])
     case "tools/list":
-        let names = ["pid", "slow", renamed ?? "die", "hang", "wait", "block"]
+        let names = ["pid", "slow", renamed ?? "die", "hang", "wait", "block", "farewell"]
         reply(["tools": names.map { ["name": $0, "inputSchema": ["type": "object"], "x-extra": 1] as [String: Any] }])
     case "prompts/list": reply(["prompts": [["name": "greet"]]])
     case "ping": reply([:])
@@ -43,6 +43,9 @@ while let line = readLine() {
         switch parameters["name"] as? String {
         case "pid": text("\(getpid())")
         case "die": exit(1)
+        case "farewell":
+            text("bye")
+            exit(0)
         case "hang":
             Thread.sleep(forTimeInterval: 30)
             text("late")

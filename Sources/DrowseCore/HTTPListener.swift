@@ -109,7 +109,8 @@ private final class HTTPConnection: @unchecked Sendable {
 
     // MARK: Reading
 
-    /// Keeps one read pending all the time, so a disconnect is seen while a request is handled.
+    /// Keeps one read pending all the time, so a disconnect is seen while a request is handled. The end of the
+    /// client's side counts as one, as in nginx: nothing else tells that nobody listens to an event stream.
     private func receive() {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 256 << 10) {
             [weak self] data, _, isComplete, error in

@@ -43,7 +43,10 @@ codex mcp add notes --url http://127.0.0.1:8770/notes/mcp
 | `serial` | `true` runs one call at a time, for servers that cannot do more | `false` |
 | `watch` | Files or folders whose changes restart the server. The command and absolute paths in `args` are always watched | none |
 
-`port` is read when the service starts. Other files:
+`port` is read when the service starts. Shared servers have it in their address, so run `drowse unshare --all` before you
+change it, and share them again after.
+
+Other files:
 
 | Place | Content |
 |---|---|

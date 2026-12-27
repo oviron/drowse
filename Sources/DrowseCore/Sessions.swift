@@ -23,7 +23,7 @@ actor Sessions {
     }
 
     /// The parts used here of the desktop app's own record of a session.
-    private struct DesktopRecord: Decodable {
+    private struct DesktopRecord: Decodable, Equatable {
         let title: String?
         let lastFocusedAt: Double?
         let latestUserFrameAt: Double?
@@ -41,6 +41,7 @@ actor Sessions {
 
     private struct Candidate {
         let record: Record
+        let desktop: DesktopRecord?
         let transcript: Transcript?
         let facts: SleepRule.Facts
         let lastMessage: Date?
@@ -143,7 +144,7 @@ actor Sessions {
                 cameBackByItself: isNewMessage ? false : known?.cameBackByItself ?? false)
             let folder = record.cwd ?? ""
             return Candidate(
-                record: record, transcript: transcript, facts: facts, lastMessage: message,
+                record: record, desktop: details, transcript: transcript, facts: facts, lastMessage: message,
                 session: SessionStatus(
                     id: record.id,
                     title: details?.title ?? record.name ?? URL(fileURLWithPath: folder).lastPathComponent,
@@ -299,27 +300,8 @@ actor Sessions {
         guard let record = Self.read(file), record == candidate.record, let process = ProcessTree.entry(pid),
             Self.matches(record, process),
             candidate.transcript?.lastWrite ?? .distantPast <= candidate.facts.lastActivity,
-            !Self.runsCommand(pid, .current())
+            !Self.runsCommand(pid, .current()), desktopRecord(candidate.record.id, now: .now) == candidate.desktop
         else { return false }
         return kill(pid, SIGTERM) == 0
     }
-}
-
-/// Runs a program and returns what it prints, or `nil` if it fails or takes too long.
-func run(_ program: String, _ arguments: [String], environment: [String: String]? = nil, limit: TimeInterval) -> Data? {
-    let process = Process()
-    let output = Pipe()
-    process.executableURL = URL(fileURLWithPath: program)
-    process.arguments = arguments
-    if let environment { process.environment = environment }
-    process.standardInput = FileHandle.nullDevice
-    process.standardOutput = output
-    process.standardError = FileHandle.nullDevice
-    guard (try? process.run()) != nil else { return nil }
-    let timer = DispatchWorkItem { process.terminate() }
-    DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: timer)
-    let data = try? output.fileHandleForReading.readToEnd()
-    process.waitUntilExit()
-    timer.cancel()
-    return process.terminationStatus == 0 ? data ?? Data() : nil
 }

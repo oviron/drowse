@@ -122,8 +122,11 @@ struct TOMLText {
     }
 
     /// The text with the table at `path` changed: statements with `keys` and the subtables with those names
-    /// are cut out, and `added` goes right under the header. Also returns what was cut.
+    /// are cut out. Statements of `added` go right under the header, its subtables to the end of the table.
+    /// Also returns what was cut, in a form that can be added again.
     func replacing(_ keys: Set<String>, in path: [String], with added: String) -> (text: String, cut: String)? {
+        let new = TOMLText(added).pieces
+        let subtables = new.firstIndex { $0.header != nil } ?? new.endIndex
         var output: [String] = []
         var cut: [String] = []
         var inTable = false
@@ -131,6 +134,7 @@ struct TOMLText {
         var found = false
         for piece in pieces {
             if let header = piece.header {
+                if inTable { output += new[subtables...].map(\.text) }
                 inTable = header == path
                 inCutSubtable =
                     header.count > path.count && Array(header.prefix(path.count)) == path
@@ -143,9 +147,10 @@ struct TOMLText {
             }
             if inTable, piece.header != nil {
                 found = true
-                output.append(added)
+                output += new[..<subtables].map(\.text)
             }
         }
+        if inTable { output += new[subtables...].map(\.text) }
         guard found else { return nil }
         return (output.joined(separator: "\n"), cut.joined(separator: "\n"))
     }

@@ -30,32 +30,34 @@ struct Transcript: Sendable {
     /// Whether the session has set itself an alarm that would be lost with its process.
     func hasScheduledWork(processStarted: Date, now: Date) -> Bool {
         guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return true }
-        if let wakeup = Self.lastCall("ScheduleWakeup", in: data), wakeup.time > processStarted,
+        if let wakeup = Self.calls("ScheduleWakeup", in: data, since: processStarted).first,
             now.timeIntervalSince(wakeup.time) < 3900, !wakeup.line.contains("\"stop\":true")
         {
             return true
         }
-        guard let created = Self.lastCall("CronCreate", in: data), created.time > processStarted else { return false }
-        guard let deleted = Self.lastCall("CronDelete", in: data) else { return true }
-        return deleted.time < created.time
+        // Which jobs were deleted does not matter: one that remains is enough.
+        return Self.calls("CronCreate", in: data, since: processStarted).count
+            > Self.calls("CronDelete", in: data, since: processStarted).count
     }
 
-    private static func lastCall(_ tool: String, in data: Data) -> (time: Date, line: String)? {
+    /// Calls of a tool since `start`, the last one first.
+    private static func calls(_ tool: String, in data: Data, since start: Date) -> [(time: Date, line: String)] {
+        var found: [(time: Date, line: String)] = []
         var end = data.endIndex
         // Quoted text has its quotes escaped, so only real calls match.
         while let hit = data[..<end].range(of: Data("\"name\":\"\(tool)\"".utf8), options: .backwards) {
-            let start = data[..<hit.lowerBound].lastIndex(of: 0x0A).map { $0 + 1 } ?? data.startIndex
-            let stop = data[hit.upperBound...].firstIndex(of: 0x0A) ?? data.endIndex
-            let line = data[start..<stop]
-            if let record = try? JSONDecoder().decode(Record.self, from: line), record.type == "assistant",
+            end = hit.lowerBound
+            let lineStart = data[..<hit.lowerBound].lastIndex(of: 0x0A).map { $0 + 1 } ?? data.startIndex
+            let lineEnd = data[hit.upperBound...].firstIndex(of: 0x0A) ?? data.endIndex
+            let line = data[lineStart..<lineEnd]
+            guard let record = try? JSONDecoder().decode(Record.self, from: line), record.type == "assistant",
                 let time = try? Date(
                     record.timestamp, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-            {
-                return (time, String(decoding: line, as: UTF8.self))
-            }
-            end = start
+            else { continue }
+            if time < start { break }
+            found.append((time, String(decoding: line, as: UTF8.self)))
         }
-        return nil
+        return found
     }
 
     private struct Record: Decodable {

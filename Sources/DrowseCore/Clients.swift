@@ -32,7 +32,7 @@ public struct ClientServer: Codable, Sendable, Identifiable, Hashable {
 public struct Clients: Sendable {
     /// Whether any client still uses a server through Drowse.
     public static func hasMoves(_ paths: Paths) -> Bool {
-        !Clients(home: paths.home, ledger: paths.ledger, environment: [:]).moves.isEmpty
+        (try? Clients(home: paths.home, ledger: paths.ledger, environment: [:]).moves().isEmpty) != true
     }
 
     /// One moved server, with the exact text that was in the client's config.
@@ -40,6 +40,9 @@ public struct Clients: Sendable {
         let client: ClientKind
         let name: String
         let shared: String
+        let url: String
+        /// Whether Drowse added the shared server for this. One that the user has set up is not removed.
+        let isOwn: Bool
         let original: String
     }
 
@@ -66,8 +69,9 @@ public struct Clients: Sendable {
         }
     }
 
-    var moves: [Move] {
-        (try? Data(contentsOf: ledger)).flatMap { try? JSONDecoder().decode([Move].self, from: $0) } ?? []
+    func moves() throws -> [Move] {
+        guard FileManager.default.fileExists(atPath: ledger.path) else { return [] }
+        return try JSONDecoder().decode([Move].self, from: Data(contentsOf: ledger))
     }
 
     private func save(_ moves: [Move]) throws { try Paths.write(JSONEncoder.readable.encode(moves), to: ledger) }
@@ -116,8 +120,8 @@ public struct Clients: Sendable {
         }
     }
 
-    func servers() -> [ClientServer] {
-        let moves = moves
+    func servers() throws -> [ClientServer] {
+        let moves = try moves()
         return ClientKind.allCases.flatMap { client in
             let entries = entries(client)
             let stdio = entries.compactMap { name, entry -> ClientServer? in
@@ -165,8 +169,9 @@ public struct Clients: Sendable {
     // MARK: Writing
 
     /// Points the client at the shared server. The client's other settings for it stay.
-    func move(_ client: ClientKind, _ name: String, to shared: String, url: String) throws {
-        let original = try edit(client) { data in
+    func move(_ client: ClientKind, _ name: String, to shared: String, url: String, isOwn: Bool = true) throws {
+        let known = try moves()
+        let change = { (data: Data) throws -> (Data, String)? in
             let link = String(decoding: try JSONEncoder.readable.encode(url), as: UTF8.self)
             switch client {
             case .claudeCode, .cursor:
@@ -183,17 +188,26 @@ public struct Clients: Sendable {
                     .map { (Data($0.text.utf8), $0.cut) }
             }
         }
-        try save(
-            moves.filter { !($0.client == client && $0.name == name) }
-                + [Move(client: client, name: name, shared: shared, original: original)])
+        do {
+            // The original is safe on disk before the client's config changes.
+            try edit(client, change) { original in
+                let move = Move(
+                    client: client, name: name, shared: shared, url: url, isOwn: isOwn, original: original)
+                try save(known.filter { !($0.client == client && $0.name == name) } + [move])
+            }
+        } catch {
+            try? save(known)
+            throw error
+        }
     }
 
     /// Puts back what was there, unless the user has changed the entry since. Returns whether it did.
     @discardableResult
-    func restore(_ move: Move, url: String) throws -> Bool {
+    func restore(_ move: Move) throws -> Bool {
+        let url = move.url
         var restored = true
         do {
-            _ = try edit(move.client) { data in
+            try edit(move.client) { data in
                 switch move.client {
                 case .claudeCode, .cursor:
                     guard let range = JSONText(data).value(at: ["mcpServers", move.name]),
@@ -212,7 +226,7 @@ public struct Clients: Sendable {
         } catch is NotFound {
             restored = false
         }
-        try save(moves.filter { $0 != move })
+        try save(try moves().filter { $0 != move })
         return restored
     }
 
@@ -221,16 +235,20 @@ public struct Clients: Sendable {
     }
 
     /// Replaces a client's config in one step, unless the client writes to it at the same moment.
-    private func edit(_ client: ClientKind, _ change: (Data) throws -> (Data, String)?) throws -> String {
+    private func edit(
+        _ client: ClientKind, _ change: (Data) throws -> (Data, String)?,
+        before prepare: (String) throws -> Void = { _ in }
+    ) throws {
         let url = file(client)
         for _ in 0..<5 {
             let before = try Data(contentsOf: url)
             guard let (after, result) = try change(before) else { throw NotFound() }
+            try prepare(result)
             guard try Data(contentsOf: url) == before else { continue }
             let mode = (try? FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? 0o600
             try Paths.write(after, to: url)
             chmod(url.path, mode_t(mode))
-            return result
+            return
         }
         throw Failure("\(client.rawValue) keeps changing \(url.path)")
     }

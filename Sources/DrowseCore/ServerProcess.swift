@@ -1,12 +1,14 @@
 import Darwin
 import Foundation
 
-/// A flag that threads and tasks may share.
-final class Flag: @unchecked Sendable {
+/// The exit status of a process, which a thread waits for and others ask about.
+private final class Exit: @unchecked Sendable {
     private let lock = NSLock()
-    private var value = false
-    var isSet: Bool { lock.withLock { value } }
-    func set() { lock.withLock { value = true } }
+    private var value: Int32?
+    var status: Int32? {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
 }
 
 /// A stdio MCP server process in its own process group, so that wrappers such as `npx` and
@@ -25,7 +27,7 @@ final class ServerProcess: @unchecked Sendable {
     let output: Int32
 
     private let exited: AsyncStream<Int32>
-    private let gone = Flag()
+    private let exit = Exit()
     private let inputClosed = Once()
     private let outputClosed = Once()
 
@@ -89,10 +91,10 @@ final class ServerProcess: @unchecked Sendable {
         _ = fcntl(input, F_SETNOSIGPIPE, 1)
         let (stream, continuation) = AsyncStream<Int32>.makeStream()
         exited = stream
-        Thread.detachNewThread { [gone, pid] in
+        Thread.detachNewThread { [exit, pid] in
             var status: Int32 = 0
             while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
-            gone.set()
+            exit.status = status
             continuation.yield(status)
             continuation.finish()
         }
@@ -103,7 +105,7 @@ final class ServerProcess: @unchecked Sendable {
 
     /// Asks the server to leave the way MCP describes: end of input, then SIGTERM, then SIGKILL.
     func stop(grace: Duration = .seconds(4)) async {
-        inputClosed.run { close(input) }
+        closeInput()
         if await !exits(within: grace) {
             killpg(pid, SIGTERM)
             if await !exits(within: grace) {
@@ -113,12 +115,18 @@ final class ServerProcess: @unchecked Sendable {
         }
         // The leader is gone; a child it left behind is still in its group.
         killpg(pid, SIGTERM)
-        outputClosed.run { close(output) }
+        closeOutput()
     }
+
+    /// `nil` while the process runs.
+    var status: Int32? { exit.status }
+
+    func closeInput() { inputClosed.run { close(input) } }
+    func closeOutput() { outputClosed.run { close(output) } }
 
     private func exits(within limit: Duration) async -> Bool {
         let deadline = ContinuousClock.now + limit
-        while !gone.isSet {
+        while status == nil {
             if ContinuousClock.now >= deadline { return false }
             try? await Task.sleep(for: .milliseconds(20))
         }

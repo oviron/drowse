@@ -64,6 +64,8 @@ actor Backend {
     private var starts = 0
     /// Whether the process has served a call. One started only for its list of tools stops sooner.
     private var isUsed = false
+    /// Set when the server is removed or Drowse stops. No process starts after that.
+    private var isClosed = false
     private var lastError: String?
     private var progress: [ProgressToken: Progress] = [:]
     private var queue: Task<Void, Never>?
@@ -141,6 +143,7 @@ actor Backend {
     }
 
     func call(_ parameters: CallTool.Parameters, progress report: @escaping Progress) async throws -> CallTool.Result {
+        waiting += 1
         guard spec.serial else { return try await run(parameters, progress: report) }
         let previous = queue
         let turn = Task { () -> Swift.Result<CallTool.Result, any Error> in
@@ -154,7 +157,6 @@ actor Backend {
     private func run(_ parameters: CallTool.Parameters, progress report: @escaping Progress) async throws
         -> CallTool.Result
     {
-        waiting += 1
         var current: Live
         do {
             repeat { current = try await open() } while live !== current
@@ -177,6 +179,12 @@ actor Backend {
         do {
             return try await current.client.callTool(name: parameters.name, arguments: parameters.arguments, meta: meta)
         } catch {
+            if spec.serial, error is RequestTimeoutError, live === current {
+                // The server may still be at work on it, and the next call must not overlap.
+                live = nil
+                await current.stop()
+                throw error
+            }
             // Another call may be keeping the process busy; the last one to finish decides.
             if live === current, active == 1, await !current.answers(within: pingTimeout), live === current,
                 active == 1
@@ -200,6 +208,7 @@ actor Backend {
     }
 
     private func ensureLive() async throws -> Live {
+        guard !isClosed else { throw Failure("\(name) was removed from Drowse") }
         let stamp = await currentStamp()
         if let live, active == 0 {
             var usable = live.stamp == stamp
@@ -212,6 +221,10 @@ actor Backend {
         if let live { return live }
         do {
             let started = try await start(stamp)
+            guard !isClosed else {
+                await started.stop()
+                throw Failure("\(name) was removed from Drowse")
+            }
             live = started
             lastError = nil
             return started
@@ -236,13 +249,17 @@ actor Backend {
         }
         do {
             let (client, info, tools, extra) = try await withTimeout(Self.startTimeout) { [spec] in
+                let client: Client
+                let info: Client.ConnectionInfo
                 do {
-                    return try await Self.connect(attempts[0].1, mode: attempts[0].0, spec: spec)
+                    (client, info) = try await Self.connect(attempts[0].1, mode: attempts[0].0, spec: spec)
                 } catch let error as MCPError {
                     if case .connectionClosed = error { throw error }
                     await attempts[0].1.disconnect()
-                    return try await Self.connect(attempts[1].1, mode: attempts[1].0, spec: spec)
+                    (client, info) = try await Self.connect(attempts[1].1, mode: attempts[1].0, spec: spec)
                 }
+                let (tools, extra) = try await Self.offer(of: client, info)
+                return (client, info, tools, extra)
             }
             await client.addNotificationHandler(for: ProgressNotification.self) { [weak self] message in
                 await self?.forward(message.params)
@@ -271,13 +288,17 @@ actor Backend {
     }
 
     private static func connect(_ transport: StdioTransport, mode: Client.ProtocolMode, spec: ServerSpec)
-        async throws -> (Client, Client.ConnectionInfo, [Tool], [String])
+        async throws -> (Client, Client.ConnectionInfo)
     {
         var configuration = Client.Configuration.default
         configuration.protocolMode = mode
         configuration.requestTimeout = RequestTimeout(.seconds(spec.timeout))
         let client = Client(name: "drowse", version: drowseVersion, configuration: configuration)
-        let info = try await client.connect(transport: transport)
+        return (client, try await client.connect(transport: transport))
+    }
+
+    /// The tools of a server, and the names of what else it has.
+    private static func offer(of client: Client, _ info: Client.ConnectionInfo) async throws -> ([Tool], [String]) {
         var tools: [Tool] = []
         var cursor: String?
         repeat {
@@ -292,7 +313,7 @@ actor Backend {
         if info.capabilities.prompts != nil, (try? await client.listPrompts().prompts.isEmpty) == false {
             extra.append("prompts")
         }
-        return (client, info, tools, extra)
+        return (tools, extra)
     }
 
     private func publish(_ new: Catalog) {
@@ -315,6 +336,8 @@ actor Backend {
         note("stopped (status \(status))")
         guard live === gone else { return }
         live = nil
+        // Its last answer may still be on the way.
+        _ = try? await withTimeout(.seconds(2)) { try await gone.client.waitUntilDisconnected() }
         await gone.stop()
     }
 
@@ -356,6 +379,7 @@ actor Backend {
     func shutdown(limit: Duration) async {
         let deadline = ContinuousClock.now + limit
         while waiting + active > 0, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+        isClosed = true
         reaper?.cancel()
         let current = live
         live = nil

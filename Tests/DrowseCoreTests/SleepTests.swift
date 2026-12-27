@@ -113,8 +113,9 @@ struct SleepTests {
         }
         let quoted = #"{"type":"user","timestamp":"\#(time)","text":"\"name\":\"CronCreate\""}"#
         let alarm = try FakeSession(sandbox, transcript: [call("ScheduleWakeup")])
-        let schedule = try FakeSession(sandbox, transcript: [call("CronCreate"), "{}"])
-        let mention = try FakeSession(sandbox, transcript: [quoted])
+        let schedule = try FakeSession(
+            sandbox, transcript: [call("CronCreate"), call("CronCreate"), call("CronDelete")])
+        let mention = try FakeSession(sandbox, transcript: [quoted, call("CronCreate"), call("CronDelete")])
         let slept = await Sessions(paths: sandbox.paths).sweep(settings, now: later)
         #expect(slept.map(\.id) == [mention.host])
         #expect(alarm.process.isRunning && schedule.process.isRunning)

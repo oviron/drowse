@@ -73,7 +73,7 @@ For sessions in terminals and editors, look at [Hibernaut](https://github.com/ab
 
 Choose **Share servers of other apps…** in the panel. Drowse finds the local servers in your user settings of Claude
 Code, Codex and Cursor, tries each one, and only then changes the entry in the app's settings to a local address like
-`http://127.0.0.1:8770/github/mcp`. The original entry is saved, and **Give back** restores it exactly.
+`http://127.0.0.1:8770/github/mcp`. The original entry is saved, and **Give back** restores it.
 
 - Connecting starts nothing: the list of tools comes from a cache. The first call starts the server.
 - If a server crashes or hangs, the call fails and the next one gets a new process.
