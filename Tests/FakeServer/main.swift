@@ -39,6 +39,9 @@ while let line = readLine() {
         reply(["tools": names.map { ["name": $0, "inputSchema": ["type": "object"], "x-extra": 1] as [String: Any] }])
     case "prompts/list": reply(["prompts": [["name": "greet"]]])
     case "ping": reply([:])
+    case "tools/call" where (parameters["_meta"] as? [String: Any])?.keys.contains { $0.hasPrefix("io.model") } == true:
+        // As the official Python SDK does on a connection that began with a handshake.
+        send(["id": isNumber ? Int(id)! as Any : id as Any, "error": ["code": -32600, "message": "wrong era"]])
     case "tools/call":
         switch parameters["name"] as? String {
         case "pid": text("\(getpid())")

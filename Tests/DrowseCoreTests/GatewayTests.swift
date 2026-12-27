@@ -10,7 +10,7 @@ struct GatewayTests {
     init() throws { sandbox = try Sandbox() }
 
     @Test(arguments: [Client.ProtocolMode.handshake, .stateless(version: "2026-07-28")])
-    func cachedCatalogStartsNothing(mode: Client.ProtocolMode) async throws {
+    func cachedCatalogStartsNothingUntilACall(mode: Client.ProtocolMode) async throws {
         let sandbox = sandbox
         try await sandbox.gateway(sandbox.fake()) { _ in
             #expect(
@@ -20,6 +20,7 @@ struct GatewayTests {
                             atPath: sandbox.paths.catalogs.appending(path: "fake.json").path)
                 })
         }
+        let before = sandbox.starts
         try await sandbox.gateway(sandbox.fake()) { port in
             try await connected(port, mode: mode) { client in
                 let info = try #require(await client.connectionInfo)
@@ -27,9 +28,11 @@ struct GatewayTests {
                 #expect(info.serverInfo?.version == "1.2.3")
                 let tools = try await client.listTools().tools
                 #expect(tools.map(\.name) == ["pid", "slow", "die", "hang", "wait", "block", "farewell"])
+                #expect(sandbox.starts == before)
+                let pid = try await client.pid()
+                #expect(pid > 0)
             }
         }
-        #expect(sandbox.starts == 1)
     }
 
     @Test func clientsShareOneProcessAndItStops() async throws {

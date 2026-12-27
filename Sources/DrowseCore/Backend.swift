@@ -44,6 +44,8 @@ actor Backend {
 
     typealias Progress = @Sendable (ProgressNotification.Parameters) async -> Void
 
+    private static let connectionMarks = Set(
+        ["protocolVersion", "clientInfo", "clientCapabilities", "logLevel"].map { "io.modelcontextprotocol/\($0)" })
     static let startTimeout: Duration = .seconds(60)
 
     nonisolated let name: String
@@ -174,7 +176,8 @@ actor Backend {
             active -= 1
             lastUsed = .now
         }
-        var meta = parameters.meta ?? Metadata()
+        // The marks of the client's own connection mean nothing on the server's, and old servers refuse them.
+        var meta = Metadata(fields: (parameters.meta?.fields ?? [:]).filter { !Self.connectionMarks.contains($0.key) })
         meta.progressToken = token
         do {
             return try await current.client.callTool(name: parameters.name, arguments: parameters.arguments, meta: meta)
