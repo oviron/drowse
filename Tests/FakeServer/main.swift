@@ -77,7 +77,8 @@ while let line = readLine() {
 }
 
 // The end of input: finish the work, which takes time.
-if let work = environment["FAKE_LAST_WORK"] {
+if let folder = environment["FAKE_LAST_WORK"] {
+    let work = "\(folder)/work-\(getpid())"
     FileManager.default.createFile(atPath: work + ".begun", contents: nil)
     Thread.sleep(forTimeInterval: 5)
     FileManager.default.createFile(atPath: work, contents: nil)

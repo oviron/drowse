@@ -51,15 +51,15 @@ struct GatewayTests {
     }
 
     @Test func nextProcessWaitsUntilTheLastOneHasFinishedItsWork() async throws {
-        let work = sandbox.root.appending(path: "work").path
         try await sandbox.gateway(
             sandbox.fake {
                 $0.idle = 0.5
                 $0.grace = 20
-                $0.env = ["FAKE_LAST_WORK": work]
+                $0.env = ["FAKE_LAST_WORK": sandbox.root.path]
             }
         ) { port in
             let before = try await connected(port) { try await $0.pid() }
+            let work = sandbox.root.appending(path: "work-\(before)").path
             #expect(await eventually { FileManager.default.fileExists(atPath: work + ".begun") })
             #expect(isAlive(before))
             #expect(try await connected(port) { try await $0.pid() } != before)
