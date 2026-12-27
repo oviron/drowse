@@ -110,6 +110,8 @@ final class Model {
             phase = .ready
             return true
         } catch {
+            // The panel was closed during the request; the service is fine.
+            if Task.isCancelled { return false }
             self.error = error.localizedDescription
             phase = .failed
             return false

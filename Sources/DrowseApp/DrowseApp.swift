@@ -45,7 +45,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.appearance = model.theme.appearance
         popover.behavior = .transient
         popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: Panel(model: model))
+        let panel = NSHostingController(rootView: Panel(model: model))
+        // Otherwise the popover is placed as if it were 320 by 320, away from the icon or past the top of the screen.
+        panel.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = panel
         Task {
             await model.launch()
             if model.phase == .welcome || CommandLine.arguments.contains(NSApplication.openPanelArgument) { toggle() }

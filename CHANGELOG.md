@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Fixed: the panel could open away from its icon, or with its upper half above the top of the screen.
+- Fixed: the panel could show for a moment that the service is not running when it was opened again.
+
 ## 0.3.0
 
 - MCP servers of Antigravity can be shared too, for the app and `agy` in a terminal.
