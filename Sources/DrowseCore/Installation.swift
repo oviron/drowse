@@ -34,7 +34,7 @@ public struct Installation: Sendable {
             Self.service,
             [
                 "ProgramArguments": [program.path, "serve"], "RunAtLoad": true, "KeepAlive": true,
-                "ProcessType": "Interactive", "ExitTimeOut": 30, "StandardErrorPath": log, "Umask": 0o077,
+                "ProcessType": "Interactive", "ExitTimeOut": 90, "StandardErrorPath": log, "Umask": 0o077,
             ])
         // The app is open already when it installs the service, so its agent only waits for the next login.
         if let app {

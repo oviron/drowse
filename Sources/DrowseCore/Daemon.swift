@@ -101,13 +101,15 @@ public actor Daemon {
     }
 
     private func reconcile() async {
+        var replaced: [String: Task<Void, Never>] = [:]
         for (name, backend) in backends where config.servers[name] != backend.spec {
             backends[name] = nil
-            Task { await backend.shutdown(limit: .seconds(60)) }
+            replaced[name] = Task { await backend.shutdown(limit: .seconds(60)) }
         }
         for (name, spec) in config.servers where backends[name] == nil {
             backends[name] = Backend(
-                name: name, spec: spec, environment: environment, paths: paths, pingTimeout: pingTimeout)
+                name: name, spec: spec, environment: environment, paths: paths, pingTimeout: pingTimeout,
+                after: replaced[name])
         }
     }
 

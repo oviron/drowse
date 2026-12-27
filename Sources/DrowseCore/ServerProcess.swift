@@ -104,7 +104,7 @@ final class ServerProcess: @unchecked Sendable {
     func waitUntilExit() async -> Int32 { await exited.first { _ in true } ?? 0 }
 
     /// Asks the server to leave the way MCP describes: end of input, then SIGTERM, then SIGKILL.
-    func stop(grace: Duration = .seconds(4)) async {
+    func stop(grace: Duration) async {
         closeInput()
         if await !exits(within: grace) {
             killpg(pid, SIGTERM)

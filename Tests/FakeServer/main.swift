@@ -75,3 +75,10 @@ while let line = readLine() {
         send(["id": isNumber ? Int(id)! as Any : id as Any, "error": ["code": -32601, "message": "no \(method)"]])
     }
 }
+
+// The end of input: finish the work, which takes time.
+if let work = environment["FAKE_LAST_WORK"] {
+    FileManager.default.createFile(atPath: work + ".begun", contents: nil)
+    Thread.sleep(forTimeInterval: 5)
+    FileManager.default.createFile(atPath: work, contents: nil)
+}

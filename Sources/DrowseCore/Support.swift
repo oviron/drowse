@@ -1,6 +1,6 @@
 import Foundation
 
-public let drowseVersion = "0.3.1"
+public let drowseVersion = "0.3.2"
 
 struct TimeoutError: LocalizedError {
     var errorDescription: String? { "timed out" }

@@ -36,9 +36,9 @@ actor Backend {
             return (try? await withTimeout(limit) { try await client.ping() }) != nil
         }
 
-        func stop() async {
+        func stop(grace: Duration) async {
             await client.disconnect()
-            await process.stop()
+            await process.stop(grace: grace)
         }
     }
 
@@ -59,6 +59,8 @@ actor Backend {
     private var endpoint: StatelessHTTPServerTransport?
     private var live: Live?
     private var opening: Task<Live, any Error>?
+    /// The end of the last process. The next one waits for it: they may use the same account or files.
+    private var stopping: Task<Void, Never>?
     /// Calls that hold or are about to hold the process.
     private var waiting = 0
     private var active = 0
@@ -75,12 +77,13 @@ actor Backend {
 
     init(
         name: String, spec: ServerSpec, environment: [String: String], paths: Paths,
-        pingTimeout: Duration = .seconds(5)
+        pingTimeout: Duration = .seconds(5), after predecessor: Task<Void, Never>? = nil
     ) {
         self.name = name
         self.spec = spec
         self.environment = environment.merging(spec.env) { $1 }
         self.pingTimeout = pingTimeout
+        stopping = predecessor
         cache = paths.catalogs.appending(path: "\(name).json")
         log = paths.logs.appending(path: "\(name).log")
         catalog = (try? Data(contentsOf: cache)).flatMap { try? JSONDecoder().decode(Catalog.self, from: $0) }
@@ -185,7 +188,7 @@ actor Backend {
             if spec.serial, error is RequestTimeoutError, live === current {
                 // The server may still be at work on it, and the next call must not overlap.
                 live = nil
-                await current.stop()
+                await retire(current).value
                 throw error
             }
             // Another call may be keeping the process busy; the last one to finish decides.
@@ -194,7 +197,7 @@ actor Backend {
             {
                 note("\(parameters.name) failed and the process does not answer")
                 live = nil
-                Task { await current.stop() }
+                retire(current)
             }
             throw error
         }
@@ -218,14 +221,15 @@ actor Backend {
             if usable { usable = await live.answers(within: pingTimeout) }
             if !usable, active == 0 {
                 if self.live === live { self.live = nil }
-                await live.stop()
+                await retire(live).value
             }
         }
         if let live { return live }
+        await stopping?.value
         do {
             let started = try await start(stamp)
             guard !isClosed else {
-                await started.stop()
+                await retire(started).value
                 throw Failure("\(name) was removed from Drowse")
             }
             live = started
@@ -235,6 +239,16 @@ actor Backend {
             lastError = error.localizedDescription
             throw error
         }
+    }
+
+    @discardableResult
+    private func retire(_ gone: Live) -> Task<Void, Never> {
+        let task = Task { [previous = stopping, grace = spec.grace] in
+            await previous?.value
+            await gone.stop(grace: .seconds(grace))
+        }
+        stopping = task
+        return task
     }
 
     private func start(_ stamp: String) async throws -> Live {
@@ -341,7 +355,7 @@ actor Backend {
         live = nil
         // Its last answer may still be on the way.
         _ = try? await withTimeout(.seconds(2)) { try await gone.client.waitUntilDisconnected() }
-        await gone.stop()
+        await retire(gone).value
     }
 
     private func watchIdleness() {
@@ -365,7 +379,7 @@ actor Backend {
         guard waiting == 0, active == 0, ContinuousClock.now - lastUsed > .seconds(patience) else { return false }
         self.live = nil
         reaper = nil
-        await live.stop()
+        await retire(live).value
         return true
     }
 
@@ -374,7 +388,7 @@ actor Backend {
         guard waiting == 0, active == 0 else { return false }
         let current = live
         live = nil
-        await current?.stop()
+        if let current { await retire(current).value }
         return true
     }
 
@@ -384,9 +398,9 @@ actor Backend {
         while waiting + active > 0, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
         isClosed = true
         reaper?.cancel()
-        let current = live
+        if let live { retire(live) }
         live = nil
-        await current?.stop()
+        await stopping?.value
     }
 
     /// Stops the process and removes what is known about the server.

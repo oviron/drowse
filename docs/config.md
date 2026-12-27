@@ -40,6 +40,7 @@ codex mcp add notes --url http://127.0.0.1:8770/notes/mcp
 | `cwd` | Folder to start in | that of the service |
 | `idle` | Seconds without calls after which the server stops | 600 |
 | `timeout` | Seconds after which a call is given up | 900 |
+| `grace` | Seconds a server that was told to stop has to finish its work, such as saving a session. The next process starts only after it | 4 |
 | `serial` | `true` runs one call at a time, for servers that cannot do more | `false` |
 | `watch` | Files or folders whose changes restart the server. The command and absolute paths in `args` are always watched | none |
 

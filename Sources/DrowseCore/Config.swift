@@ -65,18 +65,20 @@ public struct ServerSpec: Codable, Sendable, Equatable {
     public var idle: Double
     /// Seconds after which a call is given up.
     public var timeout: Double
+    /// Seconds a server that was told to stop has to finish its work.
+    public var grace: Double
     /// Run one call at a time.
     public var serial: Bool
     /// Files or folders whose changes restart the server, besides its command and script.
     public var watch: [String]
 
     private enum CodingKeys: String, CodingKey {
-        case command, args, env, cwd, idle, timeout, serial, watch
+        case command, args, env, cwd, idle, timeout, grace, serial, watch
     }
 
     public init(
         command: String, args: [String] = [], env: [String: String] = [:], cwd: String? = nil, idle: Double = 600,
-        timeout: Double = 900, serial: Bool = false, watch: [String] = []
+        timeout: Double = 900, grace: Double = 4, serial: Bool = false, watch: [String] = []
     ) {
         self.command = command
         self.args = args
@@ -84,6 +86,7 @@ public struct ServerSpec: Codable, Sendable, Equatable {
         self.cwd = cwd
         self.idle = idle
         self.timeout = timeout
+        self.grace = grace
         self.serial = serial
         self.watch = watch
     }
@@ -101,6 +104,7 @@ public struct ServerSpec: Codable, Sendable, Equatable {
             cwd: try values.decodeIfPresent(String.self, forKey: .cwd),
             idle: try values.decodeIfPresent(Double.self, forKey: .idle) ?? 600,
             timeout: try values.decodeIfPresent(Double.self, forKey: .timeout) ?? 900,
+            grace: try values.decodeIfPresent(Double.self, forKey: .grace) ?? 4,
             serial: try values.decodeIfPresent(Bool.self, forKey: .serial) ?? false,
             watch: try values.decodeIfPresent([String].self, forKey: .watch) ?? [])
     }
@@ -113,6 +117,7 @@ public struct ServerSpec: Codable, Sendable, Equatable {
         try values.encodeIfPresent(cwd, forKey: .cwd)
         if idle != 600 { try values.encode(idle, forKey: .idle) }
         if timeout != 900 { try values.encode(timeout, forKey: .timeout) }
+        if grace != 4 { try values.encode(grace, forKey: .grace) }
         if serial { try values.encode(serial, forKey: .serial) }
         if !watch.isEmpty { try values.encode(watch, forKey: .watch) }
     }

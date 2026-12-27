@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- A server that needs time to finish its work when it stops can have it: the new `grace` setting.
+- Fixed: a call that came while a server was stopping started a second process next to the first. It now waits, because two processes may not share one account or one folder of data.
+
 ## 0.3.1
 
 - Fixed: the panel could open away from its icon, or with its upper half above the top of the screen.
