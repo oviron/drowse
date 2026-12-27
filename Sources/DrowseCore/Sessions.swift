@@ -28,6 +28,22 @@ actor Sessions {
         let lastFocusedAt: Double?
         let latestUserFrameAt: Double?
         let isArchived: Bool?
+        let scheduledTaskId: Present?
+        let dispatchParentId: Present?
+        let dispatchParentOrigin: Present?
+        let remoteControlSpawn: RemoteStart?
+        let priorErrorMark: ErrorMark?
+
+        struct RemoteStart: Decodable, Equatable { let detachedAt: Present? }
+        struct ErrorMark: Decodable, Equatable { let at: Double? }
+        /// Something whose content does not matter.
+        struct Present: Decodable, Equatable { init(from decoder: any Decoder) {} }
+
+        /// The app takes such a session for busy as long as its process runs, and shows an error if that ends.
+        var isHeldByApp: Bool {
+            scheduledTaskId != nil || dispatchParentId != nil || dispatchParentOrigin != nil
+                || remoteControlSpawn.map { $0.detachedAt == nil } == true
+        }
     }
 
     /// What Drowse remembers about a session it put to sleep.
@@ -37,6 +53,8 @@ actor Sessions {
         var sleeps: Int
         var lastMessage: Date?
         var cameBackByItself = false
+        /// The app showed an error when the session was put to sleep, so that is not done again.
+        var wasRefused: Bool?
     }
 
     private struct Candidate {
@@ -140,6 +158,7 @@ actor Sessions {
                 runsCommand: Self.runsCommand(record.pid, tree),
                 hasScheduledWork: transcript.map { hasScheduledWork($0, process.started, now) } ?? true,
                 remoteControl: record.bridgeSessionId != nil, isKeptAwake: settings.keepAwake.contains(record.id),
+                isHeldByApp: details?.isHeldByApp == true || known?.wasRefused == true,
                 isFocused: record.id == focused, sleepsSinceMessage: isNewMessage ? 0 : known?.sleeps ?? 0,
                 cameBackByItself: isNewMessage ? false : known?.cameBackByItself ?? false)
             let folder = record.cwd ?? ""
@@ -209,6 +228,15 @@ actor Sessions {
     /// Compares what runs now with what was put to sleep.
     private func note(_ candidates: [Candidate], now: Date) {
         var changed = false
+        for (id, entry) in journal {
+            guard let since = entry.asleepSince, entry.wasRefused != true,
+                let error = desktopRecord(id, now: now)?.priorErrorMark?.at.map(Self.date),
+                (0..<60).contains(error.timeIntervalSince(since))
+            else { continue }
+            journal[id]?.wasRefused = true
+            changed = true
+            Log.write("\(id): the app showed an error, so this session is left alone from now on")
+        }
         for candidate in candidates {
             guard var entry = journal[candidate.session.id] else { continue }
             if let since = entry.asleepSince {

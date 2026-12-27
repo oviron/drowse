@@ -19,7 +19,11 @@ this path: it ends the process with SIGTERM.
 
 The app takes such an end quietly only if the session was quiet and its process alive for ten minutes, and not more than
 three times in a row without a message from the user. `SleepRule` keeps to those limits; otherwise the session would
-show an error. If the session is on screen, the app starts it again at once. Drowse notices that and leaves it alone until
+show an error. It also never takes the end quietly for a session that was started remotely, by another session or on a
+schedule; those are left alone. If an error does appear, Drowse finds its mark in the app's record of the session and does
+not put that session to sleep again.
+
+If the session is on screen, the app starts it again at once. Drowse notices that and leaves it alone until
 the user's next message.
 
 What Drowse knows about a session:

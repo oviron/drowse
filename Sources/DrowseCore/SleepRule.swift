@@ -3,7 +3,7 @@ import Foundation
 /// Why a session is left alone.
 public enum StayReason: String, Codable, Sendable, CaseIterable {
     case working, waitingForYou, runningCommand, scheduledWork, recentlyUsed, justStarted, openNow, keptAwake,
-        remoteControl, terminal, unknown
+        heldByApp, remoteControl, terminal, unknown
 }
 
 /// Decides whether a session may sleep. When in doubt it stays awake.
@@ -26,6 +26,7 @@ public enum SleepRule {
         var hasScheduledWork = false
         var remoteControl = false
         var isKeptAwake = false
+        var isHeldByApp = false
         var isFocused = false
         /// Times it was put to sleep since the user last wrote to it.
         var sleepsSinceMessage = 0
@@ -47,6 +48,7 @@ public enum SleepRule {
         if facts.runsCommand { return .runningCommand }
         if facts.hasScheduledWork { return .scheduledWork }
         if facts.isKeptAwake { return .keptAwake }
+        if facts.isHeldByApp { return .heldByApp }
         if facts.remoteControl, !settings.remoteControl { return .remoteControl }
         if now.timeIntervalSince(facts.started) < quiet { return .justStarted }
         if now.timeIntervalSince(facts.lastActivity) < max(patience ?? 0, quiet) { return .recentlyUsed }

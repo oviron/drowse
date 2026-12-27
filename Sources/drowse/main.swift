@@ -44,6 +44,7 @@ func explain(_ reason: StayReason) -> String {
     case .justStarted: "started a short time ago"
     case .openNow: "open on screen"
     case .keptAwake: "kept awake by you"
+    case .heldByApp: "started remotely or on a schedule, so Claude needs it running"
     case .remoteControl: "Remote Control is on"
     case .terminal: "in a terminal, where only you can close it"
     case .unknown: "its state is not known"

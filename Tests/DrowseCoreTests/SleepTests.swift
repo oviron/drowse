@@ -129,6 +129,30 @@ struct SleepTests {
         #expect(front.process.isRunning)
     }
 
+    @Test(arguments: [
+        #"{"scheduledTaskId":"daily"}"#, #"{"dispatchParentId":"x"}"#, #"{"dispatchParentOrigin":{"a":1}}"#,
+        #"{"remoteControlSpawn":{"folder":"/tmp"}}"#,
+    ])
+    func sessionThatTheAppHoldsStays(_ record: String) async throws {
+        let session = try FakeSession(sandbox)
+        let fields = try JSONSerialization.jsonObject(with: Data(record.utf8)) as? [String: Any]
+        try session.desktop(sandbox, #require(fields))
+        let sessions = Sessions(paths: sandbox.paths)
+        #expect(await sessions.sweep(settings, now: later).isEmpty)
+        #expect(await sessions.list(settings, now: later).first?.reason == .heldByApp)
+    }
+
+    @Test func sessionThatShowedAnErrorIsNotPutToSleepAgain() async throws {
+        let session = try FakeSession(sandbox)
+        try session.desktop(sandbox, ["remoteControlSpawn": ["detachedAt": 1]])
+        let sessions = Sessions(paths: sandbox.paths)
+        #expect(await sessions.sweep(settings, now: later).count == 1)
+        try session.desktop(sandbox, ["priorErrorMark": ["at": (later.timeIntervalSince1970 + 2) * 1000]])
+        _ = await sessions.list(settings, now: later)
+        let journal = try String(contentsOf: sandbox.paths.journal, encoding: .utf8)
+        #expect(journal.contains("wasRefused"))
+    }
+
     @Test func choicesOfTheUserAreRespected() {
         let facts = SleepRule.Facts(status: "idle", started: .distantPast, lastActivity: .distantPast)
         func reason(_ edit: (inout SleepRule.Facts, inout SleepSettings) -> Void) -> StayReason? {
@@ -138,6 +162,7 @@ struct SleepTests {
         }
         #expect(reason { _, _ in } == nil)
         #expect(reason { facts, _ in facts.isKeptAwake = true } == .keptAwake)
+        #expect(reason { facts, _ in facts.isHeldByApp = true } == .heldByApp)
         #expect(reason { facts, _ in facts.remoteControl = true } == nil)
         #expect(
             reason { facts, settings in

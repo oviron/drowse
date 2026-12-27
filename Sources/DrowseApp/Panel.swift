@@ -253,6 +253,7 @@ struct SessionRow: View {
         case .recentlyUsed, .justStarted: return String(localized: "Used a short time ago")
         case .openNow: return String(localized: "Open on screen")
         case .keptAwake: return String(localized: "Never sleeps, as you chose")
+        case .heldByApp: return String(localized: "Claude needs it running")
         case .remoteControl: return String(localized: "Awake for Remote Control")
         case .terminal: return String(localized: "In a terminal, only you can close it")
         case .unknown: return String(localized: "State not known, left alone")

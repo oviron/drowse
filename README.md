@@ -55,6 +55,7 @@ A session goes to sleep when it has been idle for the time you chose, 30 minutes
 - runs a command in the background, or has set itself an alarm with `/loop` or a schedule;
 - is the one you looked at last;
 - is marked **Never sleep** (right-click it);
+- was started from your phone, from claude.ai or on a schedule: the Claude app needs its process and would show an error;
 - runs in a terminal: closing it there would close your window;
 - is in a state that Drowse does not recognise.
 

@@ -41,6 +41,7 @@
 "Has set itself an alarm" = "Поставила себе будильник";
 "Used a short time ago" = "Недавно использовалась";
 "Open on screen" = "Открыта на экране";
+"Claude needs it running" = "Должна работать, нужна Claude";
 "Never sleeps, as you chose" = "Не спит по вашему выбору";
 "Awake for Remote Control" = "Не спит ради Remote Control";
 "In a terminal, only you can close it" = "В терминале, закрыть можете только вы";
