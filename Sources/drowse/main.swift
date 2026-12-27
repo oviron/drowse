@@ -12,7 +12,7 @@ let help = """
       drowse keep <session>           never put a session to sleep
       drowse unkeep <session>         let it sleep again
 
-      drowse servers                  MCP servers of Claude Code, Codex and Cursor
+      drowse servers                  MCP servers of Claude Code, Codex, Cursor and Antigravity
       drowse share <server>... | --all [--client <name>] [--force]
                                       run servers through Drowse and point the client at them
       drowse unshare <server> | --all give servers back to the client

@@ -30,6 +30,8 @@
                 model.openServer = "github"
             default: break
             }
+            // Otherwise the page asks the service and shows the servers of this Mac.
+            model.clientServersReadFor = sample.servers.map(\.name)
             let host = NSHostingView(
                 rootView: Panel(model: model).environment(\.controlActiveState, .key).clipShape(.rect(cornerRadius: 14))
             )
@@ -83,8 +85,7 @@
                     session("Database migration plan", 571, asleep: true),
                 ],
                 servers: [
-                    server("figma", 14), server("github", 40, 61), server("notion", 22), server("postgres", 9),
-                    server("sentry", 17),
+                    server("figma", 14), server("github", 40, 61),
                 ],
                 memoryPressure: 1, configError: nil)
         }
@@ -99,11 +100,10 @@
             return [
                 make(.claudeCode, "github", "", "github"),
                 make(.claudeCode, "linear", "npx -y linear-mcp"),
-                make(
-                    .claudeCode, "playwright", "npx @playwright/mcp", nil,
-                    "sessions would fight over one browser or screen"),
                 make(.codex, "github", "", "github"),
                 make(.codex, "stripe", "npx -y @stripe/mcp"),
+                make(.antigravity, "github", "", "github"),
+                make(.antigravity, "postgres", "npx -y postgres-mcp"),
                 make(
                     .cursor, "filesystem", "npx -y @modelcontextprotocol/server-filesystem", nil,
                     "it works in the folder of the session"),

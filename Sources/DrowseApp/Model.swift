@@ -44,7 +44,7 @@ final class Model {
     private let control = Control()
     private var refreshing: Task<Void, Never>?
     /// The shared servers there were when the servers of the clients were read.
-    private var clientServersReadFor: [String]?
+    var clientServersReadFor: [String]?
 
     /// The command-line program that comes inside the app and runs the service.
     private var program: URL? {
@@ -199,7 +199,7 @@ final class Model {
         alert.messageText = String(localized: "Remove Drowse?")
         alert.informativeText = String(
             localized:
-                "Claude Code, Codex and Cursor get their own MCP servers back. Sleeping sessions stay in Claude and open as usual. Then move Drowse to the Trash."
+                "Claude Code, Codex, Cursor and Antigravity get their own MCP servers back. Sleeping sessions stay in Claude and open as usual. Then move Drowse to the Trash."
         )
         alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))

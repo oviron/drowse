@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- MCP servers of Antigravity can be shared too, for the app and `agy` in a terminal.
+- Settings of a server such as `disabledTools` stay when it is shared, and so do changes to them when it is given back.
+- Servers that are turned off in the app's settings are no longer offered for sharing.
+- The README explains what Drowse can and cannot do for Codex and Antigravity.
+
 ## 0.2.1
 
 - **More → Appearance**: light, dark or the same as macOS.

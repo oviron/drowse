@@ -28,7 +28,7 @@ struct ServersPage: View {
                 .orange)
         }
         if model.clientServers == nil, model.error == nil {
-            ProgressView("Looking for servers in Claude Code, Codex and Cursor").controlSize(.small)
+            ProgressView("Looking for servers in Claude Code, Codex, Cursor and Antigravity").controlSize(.small)
                 .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12)
         } else if !separate.isEmpty {
             CardGroup(title: "A copy in every session") {
@@ -42,7 +42,7 @@ struct ServersPage: View {
             Text("Sessions that are open now switch to the shared copy after a restart.").font(.system(size: 12))
                 .foregroundStyle(.secondary).padding(.horizontal, 4)
         } else if status.servers.isEmpty, model.clientServers != nil {
-            Text("Claude Code, Codex and Cursor have no local servers in their user settings.")
+            Text("Claude Code, Codex, Cursor and Antigravity have no local servers in their user settings.")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 .padding(.top, 40)
         }

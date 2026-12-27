@@ -1,5 +1,5 @@
 "Remove Drowse?" = "Удалить Drowse?";
-"Claude Code, Codex and Cursor get their own MCP servers back. Sleeping sessions stay in Claude and open as usual. Then move Drowse to the Trash." = "Claude Code, Codex и Cursor получат свои серверы MCP обратно. Спящие сессии останутся в Claude и откроются как обычно. Затем переместите Drowse в Корзину.";
+"Claude Code, Codex, Cursor and Antigravity get their own MCP servers back. Sleeping sessions stay in Claude and open as usual. Then move Drowse to the Trash." = "Claude Code, Codex, Cursor и Antigravity получат свои серверы MCP обратно. Спящие сессии останутся в Claude и откроются как обычно. Затем переместите Drowse в Корзину.";
 "Remove" = "Удалить";
 "Cancel" = "Отмена";
 "The service is not running" = "Служба не запущена";
@@ -74,11 +74,11 @@
 "Every session starts its own copy of each MCP server. A shared server runs once for all sessions and apps, starts when it is needed and stops when it is not." = "Каждая сессия запускает свою копию каждого сервера MCP. Общий сервер один на все сессии и программы: включается, когда нужен, и выключается, когда нет.";
 "Shared, one copy for all" = "Общие, одна копия на всех";
 "Running: %lld of %lld" = "Работает %lld из %lld";
-"Looking for servers in Claude Code, Codex and Cursor" = "Ищу серверы в Claude Code, Codex и Cursor";
+"Looking for servers in Claude Code, Codex, Cursor and Antigravity" = "Ищу серверы в Claude Code, Codex, Cursor и Antigravity";
 "A copy in every session" = "Своя копия в каждой сессии";
 "Share all %lld" = "Сделать общими все %lld";
 "Sessions that are open now switch to the shared copy after a restart." = "Уже открытые сессии перейдут на общую копию после перезапуска.";
-"Claude Code, Codex and Cursor have no local servers in their user settings." = "В личных настройках Claude Code, Codex и Cursor нет локальных серверов.";
+"Claude Code, Codex, Cursor and Antigravity have no local servers in their user settings." = "В личных настройках Claude Code, Codex, Cursor и Antigravity нет локальных серверов.";
 "Stop now" = "Остановить сейчас";
 "It is answering a request now." = "Сейчас он отвечает на запрос.";
 "It starts again by itself with the next request." = "При следующем запросе он запустится сам.";

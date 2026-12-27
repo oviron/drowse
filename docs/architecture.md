@@ -1,9 +1,9 @@
 # How Drowse works
 
 ```text
-Claude Code, Codex, Cursor ──HTTP──▶ drowse serve ──stdio──▶ MCP servers, one process each
-menu-bar app, command line ──HTTP──▶      │
-                                          └── SIGTERM ──▶ idle Claude Code processes
+Claude Code, Codex, Cursor, Antigravity ──HTTP──▶ drowse serve ──stdio──▶ MCP servers, one process each
+menu-bar app, command line ───────────────HTTP──▶      │
+                                                       └── SIGTERM ──▶ idle Claude Code processes
 ```
 
 `drowse serve` is a launchd agent and does all the work. The menu-bar app and the command line only talk to it, and ask
@@ -42,6 +42,21 @@ alone. A process that does not end after SIGTERM is not killed.
 What cannot be seen from outside: a timer inside a session that leaves no trace in these places. Such a session would
 miss it while it sleeps.
 
+### Why not Codex and Antigravity
+
+Sleep needs a process per conversation, an app that starts it again by itself, and a sure sign that it is idle. The
+Claude desktop app has all three; these two lack the first.
+
+- **Codex** runs all conversations of a client in one `codex app-server`. A conversation is unloaded a minute after the
+  last client unsubscribes, and its MCP servers end with it. The desktop app unsubscribes from idle conversations by
+  itself: after three hours, or from the oldest ones when more than ten are idle. A connection can only unsubscribe
+  itself, so another program cannot do it earlier.
+- **Antigravity** runs all conversations in one `language_server`. It has no request to unload one. If the process ends,
+  the app starts it again and reloads every window, and terminals and background tasks are lost.
+
+Measured with codex-cli 0.179.0: five idle conversations with one small MCP server take 97 MB more than none and hold
+five copies of the server. After they are unloaded no copy is left.
+
 ## Shared servers
 
 Each server is a `Backend`: a cached list of tools and at most one process.
@@ -64,3 +79,13 @@ token from a file with mode 0600.
 
 `Clients` replaces only the text of the one entry and leaves the rest of the file byte for byte. The original text is
 written to `moved-servers.json` first. When a server is given back, an entry that no longer points at Drowse is left as it is.
+
+| App | File |
+|---|---|
+| Claude Code | `~/.claude.json`, or the one in `CLAUDE_CONFIG_DIR` |
+| Codex | `~/.codex/config.toml`, or the one in `CODEX_HOME` |
+| Cursor | `~/.cursor/mcp.json` |
+| Antigravity | `~/.gemini/config/mcp_config.json`, for the app and `agy` |
+
+Settings that are not about starting the server, such as `disabledTools`, stay in the entry. If the user changes them
+while the server is shared, giving it back keeps the change.

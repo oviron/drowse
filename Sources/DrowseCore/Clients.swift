@@ -5,6 +5,7 @@ public enum ClientKind: String, Codable, Sendable, CaseIterable {
     case claudeCode = "Claude Code"
     case codex = "Codex"
     case cursor = "Cursor"
+    case antigravity = "Antigravity"
 }
 
 /// A stdio server found in the user-wide config of a client.
@@ -55,7 +56,7 @@ public struct Clients: Sendable {
     let ledger: URL
     let environment: [String: String]
 
-    private static let transportKeys: Set<String> = ["command", "args", "env", "cwd", "env_vars"]
+    private static let transportKeys: Set<String> = ["type", "command", "args", "env", "cwd", "env_vars"]
 
     private func file(_ client: ClientKind) -> URL {
         switch client {
@@ -66,6 +67,7 @@ public struct Clients: Sendable {
             (environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) } ?? home.appending(path: ".codex"))
                 .appending(path: "config.toml")
         case .cursor: home.appending(path: ".cursor/mcp.json")
+        case .antigravity: home.appending(path: ".gemini/config/mcp_config.json")
         }
     }
 
@@ -84,20 +86,21 @@ public struct Clients: Sendable {
         let args: [String]?
         let env: [String: String]?
         let cwd: String?
+        let disabled: Bool?
         let envVars: [EnvironmentName]?
 
         /// Codex lists names, or objects with more detail.
         struct EnvironmentName: Decodable { init(from decoder: any Decoder) throws {} }
 
         enum CodingKeys: String, CodingKey {
-            case type, command, args, env, cwd
+            case type, command, args, env, cwd, disabled
             case envVars = "env_vars"
         }
     }
 
     private func entries(_ client: ClientKind) -> [String: Entry] {
         switch client {
-        case .claudeCode, .cursor:
+        case .claudeCode, .cursor, .antigravity:
             struct File: Decodable { let mcpServers: [String: Entry]? }
             return (try? Data(contentsOf: file(client))).flatMap { try? JSONDecoder().decode(File.self, from: $0) }?
                 .mcpServers ?? [:]
@@ -125,7 +128,7 @@ public struct Clients: Sendable {
         return ClientKind.allCases.flatMap { client in
             let entries = entries(client)
             let stdio = entries.compactMap { name, entry -> ClientServer? in
-                guard let command = entry.command else { return nil }
+                guard let command = entry.command, entry.disabled != true else { return nil }
                 return ClientServer(
                     client: client, name: name, command: ([command] + (entry.args ?? [])).joined(separator: " "),
                     caution: Self.caution(entry))
@@ -172,17 +175,22 @@ public struct Clients: Sendable {
     func move(_ client: ClientKind, _ name: String, to shared: String, url: String, isOwn: Bool = true) throws {
         let known = try moves()
         let change = { (data: Data) throws -> (Data, String)? in
-            let link = String(decoding: try JSONEncoder.readable.encode(url), as: UTF8.self)
             switch client {
-            case .claudeCode, .cursor:
-                guard let range = JSONText(data).value(at: ["mcpServers", name]) else { return nil }
-                let old = data[range]
-                let type = client == .claudeCode ? #""type": "http", "# : ""
+            case .claudeCode, .cursor, .antigravity:
+                guard let range = JSONText(data).value(at: ["mcpServers", name]),
+                    var entry = try JSONSerialization.jsonObject(with: data[range]) as? [String: Any]
+                else { return nil }
+                entry = entry.filter { !Self.transportKeys.contains($0.key) }
+                entry["url"] = url
+                if client == .claudeCode { entry["type"] = "http" }
+                let new = try JSONSerialization.data(
+                    withJSONObject: entry, options: [.sortedKeys, .withoutEscapingSlashes])
                 return (
-                    data[..<range.lowerBound] + Data("{\(type)\"url\": \(link)}".utf8) + data[range.upperBound...],
-                    String(decoding: old, as: UTF8.self)
+                    data[..<range.lowerBound] + new + data[range.upperBound...],
+                    String(decoding: data[range], as: UTF8.self)
                 )
             case .codex:
+                let link = String(decoding: try JSONEncoder.readable.encode(url), as: UTF8.self)
                 let text = TOMLText(String(decoding: data, as: UTF8.self))
                 return text.replacing(Self.transportKeys, in: ["mcp_servers", name], with: "url = \(link)")
                     .map { (Data($0.text.utf8), $0.cut) }
@@ -209,12 +217,13 @@ public struct Clients: Sendable {
         do {
             try edit(move.client) { data in
                 switch move.client {
-                case .claudeCode, .cursor:
+                case .claudeCode, .cursor, .antigravity:
                     guard let range = JSONText(data).value(at: ["mcpServers", move.name]),
-                        let current = try? JSONDecoder().decode([String: String].self, from: data[range]),
-                        current["url"] == url
+                        let current = try? JSONSerialization.jsonObject(with: data[range]) as? [String: Any],
+                        current["url"] as? String == url, current["command"] == nil
                     else { return nil }
-                    return (data[..<range.lowerBound] + Data(move.original.utf8) + data[range.upperBound...], "")
+                    let original = try Self.original(move, keeping: current)
+                    return (data[..<range.lowerBound] + original + data[range.upperBound...], "")
                 case .codex:
                     let text = TOMLText(String(decoding: data, as: UTF8.self))
                     guard let result = text.replacing(["url"], in: ["mcp_servers", move.name], with: move.original),
@@ -228,6 +237,19 @@ public struct Clients: Sendable {
         }
         try save(try moves().filter { $0 != move })
         return restored
+    }
+
+    /// The original entry, with what the user has changed since in the settings that sharing leaves alone.
+    private static func original(_ move: Move, keeping current: [String: Any]) throws -> Data {
+        let text = Data(move.original.utf8)
+        guard let original = try JSONSerialization.jsonObject(with: text) as? [String: Any] else { return text }
+        let isTransport = { (key: String) in key == "url" || transportKeys.contains(key) }
+        let before = original.filter { !isTransport($0.key) }
+        let now = current.filter { !isTransport($0.key) }
+        if NSDictionary(dictionary: before).isEqual(to: now) { return text }
+        return try JSONSerialization.data(
+            withJSONObject: original.filter { isTransport($0.key) }.merging(now) { $1 },
+            options: [.sortedKeys, .withoutEscapingSlashes])
     }
 
     private struct NotFound: LocalizedError {

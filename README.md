@@ -15,11 +15,11 @@ A browser unloads the tabs you are not using and loads them again when you come 
 - **Idle sessions sleep.** Their process ends and its memory is free. The session stays in the sidebar, and
   continues from where it was when you open it.
 - **MCP servers are shared.** Instead of a copy of every server in every session, one copy serves Claude Code,
-  Codex and Cursor. It starts with the first call and stops when nobody needs it.
+  Codex, Cursor and Antigravity. It starts with the first call and stops when nobody needs it.
 
 <p align="center">
   <img src="docs/sessions.png" width="380" alt="Sessions: 2.11 GB freed, three asleep, one open row with its buttons">
-  <img src="docs/servers.png" width="380" alt="MCP servers: five shared, one of them running">
+  <img src="docs/servers.png" width="380" alt="MCP servers: two shared, one of them running, and four with a copy in every session">
 </p>
 
 An open session with the MCP servers it started takes 100–900 MB, whether you use it or not. On the author's Mac,
@@ -79,7 +79,8 @@ For sessions in terminals and editors, look at [Hibernaut](https://github.com/ab
 
 ## Shared MCP servers
 
-Open **MCP servers** in the panel. It lists the local servers in your user settings of Claude Code, Codex and Cursor.
+Open **MCP servers** in the panel. It lists the local servers in your user settings of Claude Code, Codex, Cursor
+and Antigravity.
 **Share** tries a server, and only then changes its entry in the app's settings to a local address like
 `http://127.0.0.1:8770/github/mcp`. The original entry is saved, and **Undo sharing** restores it.
 
@@ -89,7 +90,22 @@ Open **MCP servers** in the panel. It lists the local servers in your user setti
 - A server that works for one session or folder, such as a browser or a file system, is not offered by default.
 - Drowse shares tools only. It skips servers that also have prompts or resources, unless you insist.
 
+Servers that a plugin brings along stay as they are.
+
 Servers can also be added by hand in [the config file](docs/config.md).
+
+## Codex and Antigravity
+
+Drowse shares the MCP servers of these apps, but does not put their conversations to sleep. It cannot: each app keeps
+all its conversations in one process, and ending it would interrupt every one of them.
+
+| App | An idle conversation | Its MCP servers without Drowse |
+|---|---|---|
+| Claude Code in the Claude app | has a process of its own, 100–900 MB: **Drowse puts it to sleep** | a copy per session |
+| Codex | about 10 MB in a common process; the desktop app unloads it after three hours, or sooner if more than ten are idle | a copy per loaded conversation, for most servers |
+| Antigravity | part of one common process | one copy for the app and one for each `agy` in a terminal, running all the time |
+
+So for Codex and Antigravity the servers are the part worth sharing.
 
 ## Command line
 

@@ -12,13 +12,17 @@ struct ClientsTests {
         Clients(home: sandbox.root, ledger: sandbox.root.appending(path: "ledger.json"), environment: [:])
     }
 
-    @Test(arguments: [ClientKind.claudeCode, .cursor])
+    @Test(arguments: [ClientKind.claudeCode, .cursor, .antigravity])
     func jsonConfigComesBackExactly(client: ClientKind) throws {
-        let file = sandbox.root.appending(path: client == .cursor ? ".cursor/mcp.json" : ".claude.json")
+        let paths = [
+            ClientKind.cursor: ".cursor/mcp.json", .antigravity: ".gemini/config/mcp_config.json",
+        ]
+        let file = sandbox.root.appending(path: paths[client] ?? ".claude.json")
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let text = """
             {"z": [1, {"mcpServers": 1}], "note": "\\"mcpServers\\": {",
-              "mcpServers": { "a" : {"command":"npx","args":["-y","}"], "env": {"KEY":"s"}} ,
+              "mcpServers": { "a" : {"command":"npx","args":["-y","}"], "env": {"KEY":"s"}, "disabledTools": ["x"]} ,
+                "off": {"command": "npx", "disabled": true},
                 "web": {"url": "https://example.com"} }, "last":true}
 
             """
@@ -28,9 +32,10 @@ struct ClientsTests {
 
         try clients.move(client, "a", to: "a", url: "http://127.0.0.1:1/a/mcp")
         let moved = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
-        let entry = (moved["mcpServers"] as! [String: [String: String]])["a"]!
-        #expect(entry["url"] == "http://127.0.0.1:1/a/mcp" && entry["command"] == nil)
-        #expect(entry["type"] == (client == .cursor ? nil : "http"))
+        let entry = (moved["mcpServers"] as! [String: [String: Any]])["a"]!
+        #expect(entry["url"] as? String == "http://127.0.0.1:1/a/mcp" && entry["command"] == nil)
+        #expect(entry["type"] as? String == (client == .claudeCode ? "http" : nil))
+        #expect(entry["disabledTools"] as? [String] == ["x"])
         #expect(try clients.servers().first?.shared == "a")
 
         #expect(try clients.restore(clients.moves()[0]))
@@ -46,6 +51,20 @@ struct ClientsTests {
         try mine.write(to: file, atomically: true, encoding: .utf8)
         #expect(try !clients.restore(clients.moves()[0]))
         #expect(try String(contentsOf: file, encoding: .utf8) == mine)
+    }
+
+    @Test func settingsChangedWhileSharedStay() throws {
+        let file = sandbox.root.appending(path: ".gemini/config/mcp_config.json")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try #"{"mcpServers":{"a":{"command":"x","args":["1"]}}}"#.write(to: file, atomically: true, encoding: .utf8)
+        try clients.move(.antigravity, "a", to: "a", url: "http://127.0.0.1:1/a/mcp")
+        let text = try String(contentsOf: file, encoding: .utf8)
+        try text.replacingOccurrences(of: "{\"url\"", with: "{\"disabled\":true,\"url\"")
+            .write(to: file, atomically: true, encoding: .utf8)
+        #expect(try clients.servers().first?.shared == "a")
+        #expect(try clients.restore(clients.moves()[0]))
+        let expected = #"{"mcpServers":{"a":{"args":["1"],"command":"x","disabled":true}}}"#
+        #expect(try String(contentsOf: file, encoding: .utf8) == expected)
     }
 
     @Test func tomlKeepsOtherSettings() throws {
