@@ -1,6 +1,6 @@
 cask "drowse" do
-  version "0.3.0"
-  sha256 "cd3c364241df375bf1f8cd329af7572853001dac943293349a02350b254741ee"
+  version "0.3.1"
+  sha256 "7d7ccb8dfd3db7ac02d1d41764801d23368a0a5ca63ea27671cfa58f9204f51a"
 
   url "https://github.com/oviron/drowse/releases/download/v#{version}/Drowse-#{version}.zip"
   name "Drowse"
