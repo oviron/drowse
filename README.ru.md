@@ -29,6 +29,7 @@
 
 ```bash
 brew tap oviron/drowse https://github.com/oviron/drowse
+brew trust --cask oviron/drowse/drowse
 brew install --cask oviron/drowse/drowse
 ```
 
