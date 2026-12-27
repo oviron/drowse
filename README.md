@@ -18,7 +18,8 @@ A browser unloads the tabs you are not using and loads them again when you come 
   Codex and Cursor. It starts with the first call and stops when nobody needs it.
 
 <p align="center">
-  <img src="docs/panel-dark.png" width="360" alt="The menu-bar panel: 2.11 GB freed, three sessions asleep">
+  <img src="docs/sessions.png" width="380" alt="Sessions: 2.11 GB freed, three asleep, one open row with its buttons">
+  <img src="docs/servers.png" width="380" alt="MCP servers: five shared, one of them running">
 </p>
 
 An open session with the MCP servers it started takes 100–900 MB, whether you use it or not. On the author's Mac,
@@ -30,7 +31,7 @@ eleven open sessions held 6 GB, and almost half of it belonged to idle ones.
    move Drowse to Applications.
 2. Open it. Drowse has no Apple certificate, so macOS refuses the first time: go to **System Settings → Privacy &
    Security**, find Drowse at the bottom and choose **Open Anyway**.
-3. Click **Start Drowse**, then turn on **Sleep when idle for**. Nothing sleeps before that.
+3. Click **Start Drowse**, then turn on **Sleep automatically**. Nothing sleeps before that.
 
 With Homebrew:
 
@@ -55,16 +56,19 @@ A session goes to sleep when it has been idle for the time you chose, 30 minutes
 - is working, or waits for your answer or permission;
 - runs a command in the background, or has set itself an alarm with `/loop` or a schedule;
 - is the one you looked at last;
-- is marked **Never sleep** (right-click it);
+- is marked **Never put to sleep automatically**;
 - was started from your phone, from claude.ai or on a schedule: the Claude app needs its process and would show an error;
 - runs in a terminal: closing it there would close your window;
 - is in a state that Drowse does not recognise.
 
+Click a session to see why it is awake, put it to sleep, open it in Claude or mark it. **Put to sleep** works for a
+marked session too.
+
 Just before it ends a process, Drowse stops it for an instant and checks all of that again, so a message you send at
 that moment is not lost. It asks the process to finish and never kills it.
 
-**Remote Control.** A sleeping session cannot be reached from your phone. If you need that, open the gear menu and
-turn off **Sessions with Remote Control may sleep**, or mark single sessions **Never sleep**.
+**Remote Control.** A sleeping session cannot be reached from your phone. If you need that, turn
+off **Sessions with Remote Control too**, or mark single sessions **Never put to sleep automatically**.
 
 The Claude app can also do this by itself, after 15 minutes, but only for sessions without Remote Control. If you
 never use Remote Control, turn it off for new sessions in Claude's settings; you may not need Drowse for this part.
@@ -73,9 +77,9 @@ For sessions in terminals and editors, look at [Hibernaut](https://github.com/ab
 
 ## Shared MCP servers
 
-Choose **Share servers of other apps…** in the panel. Drowse finds the local servers in your user settings of Claude
-Code, Codex and Cursor, tries each one, and only then changes the entry in the app's settings to a local address like
-`http://127.0.0.1:8770/github/mcp`. The original entry is saved, and **Give back** restores it.
+Open **MCP servers** in the panel. It lists the local servers in your user settings of Claude Code, Codex and Cursor.
+**Share** tries a server, and only then changes its entry in the app's settings to a local address like
+`http://127.0.0.1:8770/github/mcp`. The original entry is saved, and **Undo sharing** restores it.
 
 - Connecting starts nothing: the list of tools comes from a cache. The first call starts the server.
 - If a server crashes or hangs, the call fails and the next one gets a new process.
@@ -116,7 +120,7 @@ How it works in detail: [docs/architecture.md](docs/architecture.md). Report a v
 
 ## Remove
 
-Choose **Remove Drowse…** in the gear menu, or run `drowse uninstall`. Both give all MCP servers back to their apps.
+Choose **Remove Drowse** under **More** in the panel, or run `drowse uninstall`. Both give all MCP servers back to their apps.
 Do this before you move Drowse to the Trash.
 
 If the app is already gone, the original entries are in

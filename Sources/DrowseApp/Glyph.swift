@@ -1,13 +1,6 @@
 import AppKit
 import SwiftUI
 
-extension Color {
-    /// Awake.
-    static let amber = Color(red: 1, green: 0.70, blue: 0.28)
-    /// Asleep.
-    static let dusk = Color(red: 0.56, green: 0.52, blue: 0.86)
-}
-
 /// The mark of Drowse: a window with its eyes closed.
 enum Glyph {
     /// Draws into a square of 18 points.
@@ -37,7 +30,7 @@ enum Glyph {
     }
 }
 
-/// An open eye for a session that is awake, a closed one for a session that sleeps.
+/// A light for what is awake, an eye with its lashes down for what sleeps.
 struct Eye: View {
     let isAsleep: Bool
 
@@ -46,17 +39,25 @@ struct Eye: View {
             let middle = CGPoint(x: size.width / 2, y: size.height / 2)
             if isAsleep {
                 var lid = Path()
-                lid.move(to: CGPoint(x: middle.x - 5, y: middle.y - 1.5))
+                lid.move(to: CGPoint(x: middle.x - 7, y: middle.y - 2))
                 lid.addQuadCurve(
-                    to: CGPoint(x: middle.x + 5, y: middle.y - 1.5), control: CGPoint(x: middle.x, y: middle.y + 6))
-                context.stroke(lid, with: .color(.dusk), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    to: CGPoint(x: middle.x + 7, y: middle.y - 2), control: CGPoint(x: middle.x, y: middle.y + 5))
+                for (x, y, side) in [(-4.5, 0.1, -1.6), (0.0, 1.5, 0.0), (4.5, 0.1, 1.6)] {
+                    lid.move(to: CGPoint(x: middle.x + x, y: middle.y + y))
+                    lid.addLine(to: CGPoint(x: middle.x + x + side, y: middle.y + y + 3))
+                }
+                context.stroke(lid, with: .color(.dusk), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
             } else {
-                context.fill(
-                    Path(ellipseIn: CGRect(x: middle.x - 4, y: middle.y - 4, width: 8, height: 8)), with: .color(.amber)
-                )
+                for (radius, opacity) in [(7.0, 0.25), (4.0, 1.0)] {
+                    context.fill(
+                        Path(
+                            ellipseIn: CGRect(
+                                x: middle.x - radius, y: middle.y - radius, width: radius * 2, height: radius * 2)),
+                        with: .color(.amber.opacity(opacity)))
+                }
             }
         }
-        .frame(width: 16, height: 16)
+        .frame(width: 18, height: 18)
         .accessibilityHidden(true)
     }
 }

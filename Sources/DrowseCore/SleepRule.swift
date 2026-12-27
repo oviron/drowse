@@ -12,7 +12,7 @@ public enum SleepRule {
 
     /// The Claude app takes the end of an idle process as normal only when the session was quiet,
     /// and its process alive, for ten minutes. Otherwise it shows an error in the session.
-    static let quiet: TimeInterval = 11 * 60
+    public static let quiet: TimeInterval = 11 * 60
     /// The app also stops hiding it after three times without a message from the user.
     static let sleepsPerMessage = 3
 
@@ -47,12 +47,13 @@ public enum SleepRule {
         }
         if facts.runsCommand { return .runningCommand }
         if facts.hasScheduledWork { return .scheduledWork }
-        if facts.isKeptAwake { return .keptAwake }
         if facts.isHeldByApp { return .heldByApp }
         if facts.remoteControl, !settings.remoteControl { return .remoteControl }
         if now.timeIntervalSince(facts.started) < quiet { return .justStarted }
         if now.timeIntervalSince(facts.lastActivity) < max(patience ?? 0, quiet) { return .recentlyUsed }
         if facts.isFocused || facts.cameBackByItself || facts.sleepsSinceMessage >= sleepsPerMessage { return .openNow }
+        // Last, because the user may still put such a session to sleep by hand.
+        if facts.isKeptAwake { return .keptAwake }
         return nil
     }
 }

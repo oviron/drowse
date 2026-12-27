@@ -25,7 +25,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let model = Model()
     private let popover = NSPopover()
     private var item: NSStatusItem?
-    private var shareWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A second copy would show a second icon.
@@ -40,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         item.button?.target = self
         self.item = item
 
-        model.openSharing = { [weak self] in self?.showSharing() }
+        model.close = { [weak self] in self?.popover.performClose(nil) }
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = NSHostingController(rootView: Panel(model: model))
@@ -59,27 +58,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     @objc private func toggle() {
         guard let button = item?.button else { return }
         if popover.isShown { return popover.performClose(nil) }
-        model.startRefreshing()
+        model.panelOpens()
         NSApp.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }
 
-    func popoverDidClose(_ notification: Notification) { model.stopRefreshing() }
-
-    private func showSharing() {
-        popover.performClose(nil)
-        if shareWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SharingView(model: model)))
-            window.title = String(localized: "Share MCP servers")
-            window.styleMask = [.titled, .closable, .resizable]
-            window.setContentSize(NSSize(width: 520, height: 460))
-            window.isReleasedWhenClosed = false
-            window.center()
-            shareWindow = window
-        }
-        Task { await model.loadClientServers() }
-        NSApp.activate()
-        shareWindow?.makeKeyAndOrderFront(nil)
-    }
+    func popoverDidClose(_ notification: Notification) { model.panelCloses() }
 }

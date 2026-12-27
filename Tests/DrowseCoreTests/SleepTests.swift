@@ -58,6 +58,16 @@ struct SleepTests {
         settings.enabled = true
     }
 
+    @Test func keptAwakeSessionSleepsOnlyWhenNamed() async throws {
+        let session = try FakeSession(sandbox)
+        var settings = settings
+        settings.keepAwake = [session.host]
+        let sessions = Sessions(paths: sandbox.paths)
+        #expect(await sessions.sweep(settings, now: later).isEmpty)
+        #expect(try await sessions.sleepNow(nil, settings: settings, now: later).isEmpty)
+        #expect(try await sessions.sleepNow(session.host, settings: settings, now: later).map(\.id) == [session.host])
+    }
+
     @Test func idleSessionSleepsAndIsRemembered() async throws {
         let session = try FakeSession(sandbox, ["bridgeSessionId": "phone"])
         try session.desktop(sandbox, ["title": "My work"])
@@ -148,9 +158,25 @@ struct SleepTests {
         let sessions = Sessions(paths: sandbox.paths)
         #expect(await sessions.sweep(settings, now: later).count == 1)
         try session.desktop(sandbox, ["priorErrorMark": ["at": (later.timeIntervalSince1970 + 2) * 1000]])
-        _ = await sessions.list(settings, now: later)
+        _ = await sessions.list(settings, now: later.addingTimeInterval(10))
         let journal = try String(contentsOf: sandbox.paths.journal, encoding: .utf8)
-        #expect(journal.contains("wasRefused"))
+        #expect(journal.contains(#""showedError" : true"#))
+    }
+
+    @Test func quietEndIsNotTakenForAnError() async throws {
+        let session = try FakeSession(sandbox)
+        try session.desktop(sandbox, [:])
+        let sessions = Sessions(paths: sandbox.paths)
+        #expect(await sessions.sweep(settings, now: later).count == 1)
+        try session.desktop(sandbox, ["priorErrorMark": ["at": (later.timeIntervalSince1970 + 2) * 1000]])
+        let time = DateFormatter()
+        time.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        try
+            "\(time.string(from: later)) [info] Session \(session.host): Claude Code exited while idle (x); no error shown\n"
+            .write(to: sandbox.paths.desktopLog, atomically: true, encoding: .utf8)
+        _ = await sessions.list(settings, now: later.addingTimeInterval(10))
+        let journal = try String(contentsOf: sandbox.paths.journal, encoding: .utf8)
+        #expect(journal.contains(#""showedError" : false"#))
     }
 
     @Test func choicesOfTheUserAreRespected() {

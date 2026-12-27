@@ -1,24 +1,36 @@
 import AppKit
 import DrowseCore
 import Observation
+import SwiftUI
 
 /// What the panel shows. It asks the service only while the panel is open.
 @MainActor
 @Observable
 final class Model {
     enum Phase { case loading, welcome, ready, failed }
+    enum Page { case sessions, servers }
 
     var phase = Phase.loading
     var status: Status?
+    /// Why the last action failed, or why the service does not answer.
     var error: String?
-    var busy = false
+    /// One action at a time: two of them could overwrite each other's changes.
+    private(set) var busy = false
+    private(set) var page = Page.sessions
+    /// The rows that show their details.
+    var openSession: String?
+    var openServer: String?
     var clientServers: [ClientServer]?
+    /// What went wrong, by server; under "" what concerns all of them.
     var sharingNotes: [String: String] = [:]
-    var chosen: Set<String> = []
-    var openSharing: () -> Void = {}
+    /// The server that is being tried out.
+    var sharing: String?
+    var close: () -> Void = {}
 
     private let control = Control()
     private var refreshing: Task<Void, Never>?
+    /// The shared servers there were when the servers of the clients were read.
+    private var clientServersReadFor: [String]?
 
     /// The command-line program that comes inside the app and runs the service.
     private var program: URL? {
@@ -41,9 +53,10 @@ final class Model {
     }
 
     func install() async {
-        guard let program, let app = Bundle.main.executableURL else { return }
+        guard !busy, let program, let app = Bundle.main.executableURL else { return }
         busy = true
         defer { busy = false }
+        error = nil
         do {
             try await Task.detached { try Installation().install(program: program, app: app) }.value
             for _ in 0..<50 where await !refresh() { try await Task.sleep(for: .milliseconds(200)) }
@@ -53,24 +66,33 @@ final class Model {
         }
     }
 
-    func startRefreshing() {
-        guard phase != .welcome else { return }
+    func panelOpens() {
+        page = .sessions
+        if !busy { error = nil }
         refreshing?.cancel()
         refreshing = Task {
             while !Task.isCancelled {
-                await refresh()
+                if phase != .welcome { await refresh() }
+                if page == .servers { await loadClientServers() }
                 try? await Task.sleep(for: .seconds(2))
             }
         }
     }
 
-    func stopRefreshing() { refreshing?.cancel() }
+    func panelCloses() { refreshing?.cancel() }
+
+    func show(_ page: Page) {
+        self.page = page
+        guard page == .servers else { return }
+        clientServersReadFor = nil
+        Task { await loadClientServers() }
+    }
 
     @discardableResult
     private func refresh() async -> Bool {
         do {
             status = try await control.status()
-            error = status?.configError
+            if phase == .failed { error = nil }
             phase = .ready
             return true
         } catch {
@@ -81,8 +103,10 @@ final class Model {
     }
 
     private func perform(_ work: @escaping () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        error = nil
         Task {
-            busy = true
             var problem: String?
             do { try await work() } catch { problem = error.localizedDescription }
             await refresh()
@@ -94,7 +118,7 @@ final class Model {
     // MARK: Actions
 
     func change(_ edit: @escaping (inout SleepSettings) -> Void) {
-        guard var settings = status?.sleep else { return }
+        guard !busy, var settings = status?.sleep else { return }
         edit(&settings)
         status?.sleep = settings
         perform { [control] in try await control.save(settings) }
@@ -108,31 +132,50 @@ final class Model {
 
     func stop(_ server: ServerStatus) { perform { [control] in try await control.stop(server: server.name) } }
 
-    func loadClientServers() async {
-        do {
-            let servers = try await control.clientServers()
-            if clientServers == nil { chosen = Set(servers.filter { $0.shared == nil && $0.caution == nil }.map(\.id)) }
-            clientServers = servers
-        } catch { sharingNotes[""] = error.localizedDescription }
+    func isOpen(_ session: SessionStatus) -> Binding<Bool> {
+        Binding(get: { self.openSession == session.id }, set: { self.openSession = $0 ? session.id : nil })
     }
 
-    func shareChosen() {
+    func isOpen(server id: String) -> Binding<Bool> {
+        Binding(get: { self.openServer == id }, set: { self.openServer = $0 ? id : nil })
+    }
+
+    func openInClaude(_ session: SessionStatus) {
+        guard let link = URL(string: "claude://claude.ai/epitaxy/\(session.id)") else { return }
+        NSWorkspace.shared.open(link)
+        close()
+    }
+
+    /// Reads them again only when the shared servers have changed: it takes a moment.
+    private func loadClientServers() async {
+        guard !busy, let names = status?.servers.map(\.name), names != clientServersReadFor else { return }
+        clientServersReadFor = names
+        do {
+            let servers = try await control.clientServers()
+            // An action that began meanwhile knows better.
+            if !busy { clientServers = servers }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func share(_ servers: [ClientServer]) {
         perform { [self] in
-            sharingNotes = [:]
-            for server in clientServers ?? [] where server.shared == nil && chosen.contains(server.id) {
+            defer { sharing = nil }
+            for server in servers {
+                sharing = server.id
+                sharingNotes[server.id] = nil
                 do { try await control.share(server, force: server.caution != nil) } catch {
                     sharingNotes[server.id] = error.localizedDescription
+                    openServer = server.id
                 }
-                chosen.remove(server.id)
                 clientServers = try await control.clientServers()
             }
         }
     }
 
-    func giveBack(_ server: ClientServer) {
+    func giveBack(_ server: String) {
         perform { [self] in
-            guard let shared = server.shared else { return }
-            for note in try await control.unshare(shared) { sharingNotes[""] = note }
+            sharingNotes[""] = nil
+            for note in try await control.unshare(server) { sharingNotes[""] = note }
             clientServers = try await control.clientServers()
         }
     }
@@ -146,8 +189,10 @@ final class Model {
         )
         alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard alert.runModal() == .alertFirstButtonReturn, !busy else { return }
+        busy = true
         Task {
+            defer { busy = false }
             do {
                 _ = try await control.unshare()
                 try await Task.detached { try Installation().uninstall() }.value

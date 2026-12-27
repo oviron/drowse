@@ -54,14 +54,14 @@ actor Sessions {
         var lastMessage: Date?
         var cameBackByItself = false
         /// The app showed an error when the session was put to sleep, so that is not done again.
-        var wasRefused: Bool?
+        var showedError: Bool?
     }
 
     private struct Candidate {
         let record: Record
         let desktop: DesktopRecord?
         let transcript: Transcript?
-        let facts: SleepRule.Facts
+        var facts: SleepRule.Facts
         let lastMessage: Date?
         var session: SessionStatus
     }
@@ -115,12 +115,14 @@ actor Sessions {
         return sleep(candidates, settings: settings, patience: TimeInterval(settings.minutes * 60), now: now)
     }
 
-    /// Puts one session to sleep, or every session that can, because the user asked for it.
+    /// Puts one session to sleep, or every session that can, because the user asked for it. A session that
+    /// never sleeps by itself does sleep when it is named.
     func sleepNow(_ id: String?, settings: SleepSettings, now: Date = .now) throws -> [SessionStatus] {
         let candidates = scan(settings, now: now)
         note(candidates, now: now)
         guard let id else { return sleep(candidates, settings: settings, patience: nil, now: now) }
-        guard let candidate = candidates.first(where: { $0.session.id == id }) else { throw SleepError.unknownSession }
+        guard var candidate = candidates.first(where: { $0.session.id == id }) else { throw SleepError.unknownSession }
+        candidate.facts.isKeptAwake = false
         if let reason = SleepRule.reasonToStay(candidate.facts, settings: settings, patience: nil, now: now) {
             throw SleepError.stays(reason)
         }
@@ -158,7 +160,7 @@ actor Sessions {
                 runsCommand: Self.runsCommand(record.pid, tree),
                 hasScheduledWork: transcript.map { hasScheduledWork($0, process.started, now) } ?? true,
                 remoteControl: record.bridgeSessionId != nil, isKeptAwake: settings.keepAwake.contains(record.id),
-                isHeldByApp: details?.isHeldByApp == true || known?.wasRefused == true,
+                isHeldByApp: details?.isHeldByApp == true || known?.showedError == true,
                 isFocused: record.id == focused, sleepsSinceMessage: isNewMessage ? 0 : known?.sleeps ?? 0,
                 cameBackByItself: isNewMessage ? false : known?.cameBackByItself ?? false)
             let folder = record.cwd ?? ""
@@ -229,13 +231,17 @@ actor Sessions {
     private func note(_ candidates: [Candidate], now: Date) {
         var changed = false
         for (id, entry) in journal {
-            guard let since = entry.asleepSince, entry.wasRefused != true,
+            // The app marks a quiet end the same way, and says only in its log whether it showed the error.
+            guard let since = entry.asleepSince, entry.showedError == nil,
                 let error = desktopRecord(id, now: now)?.priorErrorMark?.at.map(Self.date),
-                (0..<60).contains(error.timeIntervalSince(since))
+                (0..<60).contains(error.timeIntervalSince(since)), now.timeIntervalSince(error) > 5
             else { continue }
-            journal[id]?.wasRefused = true
+            let showedError = !endedQuietly(id, since: since)
+            journal[id]?.showedError = showedError
             changed = true
-            Log.write("\(id): the app showed an error, so this session is left alone from now on")
+            if showedError {
+                Log.write("\(id): the app showed an error, so this session is left alone from now on")
+            }
         }
         for candidate in candidates {
             guard var entry = journal[candidate.session.id] else { continue }
@@ -264,6 +270,22 @@ actor Sessions {
             changed = true
         }
         if changed { save() }
+    }
+
+    /// Whether the log of the app says that it took the end of the process without an error.
+    private func endedQuietly(_ id: String, since: Date) -> Bool {
+        guard let file = try? FileHandle(forReadingFrom: paths.desktopLog) else { return false }
+        defer { try? file.close() }
+        let size = (try? file.seekToEnd()) ?? 0
+        try? file.seek(toOffset: size > 2 << 20 ? size - 2 << 20 : 0)
+        guard let data = try? file.readToEnd() else { return false }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").contains { line in
+            line.contains("Session \(id): Claude Code exited while idle")
+                && (format.date(from: String(line.prefix(19))) ?? .distantPast) > since.addingTimeInterval(-2)
+        }
     }
 
     private func save() {

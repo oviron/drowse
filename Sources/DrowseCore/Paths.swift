@@ -11,6 +11,8 @@ public struct Paths: Sendable {
     public let claude: URL
     /// The session records of the Claude desktop app, read only.
     public let desktopSessions: URL
+    /// The log of the Claude desktop app, read only.
+    let desktopLog: URL
 
     public init(environment: [String: String] = ProcessInfo.processInfo.environment) {
         let user = FileManager.default.homeDirectoryForCurrentUser
@@ -21,6 +23,7 @@ public struct Paths: Sendable {
             logs = root.appending(path: "logs", directoryHint: .isDirectory)
             claude = root.appending(path: "claude", directoryHint: .isDirectory)
             desktopSessions = root.appending(path: "desktop", directoryHint: .isDirectory)
+            desktopLog = root.appending(path: "desktop.log")
         } else {
             home = user
             let library = home.appending(path: "Library", directoryHint: .isDirectory)
@@ -32,6 +35,7 @@ public struct Paths: Sendable {
                 ?? home.appending(path: ".claude", directoryHint: .isDirectory)
             desktopSessions = library.appending(
                 path: "Application Support/Claude/claude-code-sessions", directoryHint: .isDirectory)
+            desktopLog = library.appending(path: "Logs/Claude/main.log")
         }
     }
 

@@ -11,7 +11,7 @@
         @objc func hasMainAppearance() -> Bool { true }
     }
 
-    /// `DrowseApp --render <panel|servers|welcome|sharing> <light|dark> <file.png>` draws a view with made-up data.
+    /// `DrowseApp --render <panel|session|servers|server|welcome> <light|dark> <file.png>` draws a view with made-up data.
     @MainActor
     enum Screenshot {
         static func render(_ arguments: [String]) {
@@ -22,17 +22,23 @@
             model.phase = arguments[0] == "welcome" ? .welcome : .ready
             model.status = sample
             model.clientServers = clientServers
-            model.chosen = ["Claude Code/notion", "Codex/notion"]
-            let view: AnyView =
-                arguments[0] == "sharing"
-                ? AnyView(SharingView(model: model).frame(width: 520, height: 400))
-                : AnyView(Panel(model: model, showsServers: arguments[0] == "servers"))
+            switch arguments[0] {
+            case "session": model.openSession = "Release notes for 2.4"
+            case "servers": model.show(.servers)
+            case "server":
+                model.show(.servers)
+                model.openServer = "github"
+            default: break
+            }
             let host = NSHostingView(
-                rootView: view.environment(\.controlActiveState, .key).background(
-                    Color(nsColor: .windowBackgroundColor)))
+                rootView: Panel(model: model).environment(\.controlActiveState, .key).clipShape(.rect(cornerRadius: 14))
+            )
             let window = ActiveWindow(
-                contentRect: .init(x: 0, y: 0, width: 360, height: 500), styleMask: .borderless, backing: .buffered,
+                contentRect: .init(x: 0, y: 0, width: Panel.width, height: 600), styleMask: .borderless,
+                backing: .buffered,
                 defer: false)
+            window.backgroundColor = .clear
+            window.isOpaque = false
             window.contentView = host
             for _ in 0..<8 {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.05))
@@ -92,12 +98,12 @@
             }
             return [
                 make(.claudeCode, "github", "", "github"),
-                make(.claudeCode, "notion", "npx -y @notionhq/notion-mcp-server"),
+                make(.claudeCode, "linear", "npx -y linear-mcp"),
                 make(
                     .claudeCode, "playwright", "npx @playwright/mcp", nil,
                     "sessions would fight over one browser or screen"),
                 make(.codex, "github", "", "github"),
-                make(.codex, "notion", "npx -y @notionhq/notion-mcp-server"),
+                make(.codex, "stripe", "npx -y @stripe/mcp"),
                 make(
                     .cursor, "filesystem", "npx -y @modelcontextprotocol/server-filesystem", nil,
                     "it works in the folder of the session"),

@@ -18,4 +18,4 @@ by hand.
 - When it is not clear whether a session may sleep, it stays awake.
 - Texts of the app are in `Localization`. English is the key itself.
 - Format with `swift format -i -r Sources Tests Package.swift`.
-- Screenshots: `DrowseApp --render panel dark file.png` in a debug build. Icon and banner: `swift Scripts/artwork.swift`.
+- Screenshots: `DrowseApp --render session dark file.png` in a debug build. Icon and banner: `swift Scripts/artwork.swift`.

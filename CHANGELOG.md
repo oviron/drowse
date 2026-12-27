@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+A new panel.
+
+- Click a session to see why it is awake, put it to sleep, open it in Claude or keep it from sleeping automatically.
+- The sleep settings, with the one for Remote Control, stand above the sessions instead of in a menu.
+- Shared servers and servers that could be shared are on one page, which says what sharing does and undoes it.
+- **Put to sleep** also works for a session that never sleeps automatically.
+- Fixed: after a quiet sleep Drowse believed that Claude had shown an error, and never put that session to sleep again.
+
 ## 0.1.0
 
 First release.
