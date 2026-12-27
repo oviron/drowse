@@ -225,16 +225,23 @@ actor Backend {
         trimLog()
         let process = try ServerProcess(
             command: spec.command, arguments: spec.args, environment: environment, directory: spec.cwd, log: log)
+        // Every stdio server knows the handshake; one that dropped it is asked again without.
+        let attempts = [Client.ProtocolMode.handshake, .automatic].map { mode in
+            (
+                mode,
+                StdioTransport(
+                    input: FileDescriptor(rawValue: process.output), output: FileDescriptor(rawValue: process.input),
+                    maximumMessageLength: 256 << 20)
+            )
+        }
         do {
-            let (client, info, tools, extra) = try await withTimeout(Self.startTimeout) { [spec, name] in
-                // Every stdio server knows the handshake; one that dropped it is asked again without.
+            let (client, info, tools, extra) = try await withTimeout(Self.startTimeout) { [spec] in
                 do {
-                    return try await Self.connect(process, mode: .handshake, spec: spec)
+                    return try await Self.connect(attempts[0].1, mode: attempts[0].0, spec: spec)
                 } catch let error as MCPError {
                     if case .connectionClosed = error { throw error }
-                    return try await Self.connect(process, mode: .automatic, spec: spec)
-                } catch is TimeoutError {
-                    throw Failure("\(name) did not start in \(Self.startTimeout.components.seconds) s")
+                    await attempts[0].1.disconnect()
+                    return try await Self.connect(attempts[1].1, mode: attempts[1].0, spec: spec)
                 }
             }
             await client.addNotificationHandler(for: ProgressNotification.self) { [weak self] message in
@@ -256,22 +263,21 @@ actor Backend {
             note("started, \(tools.count) tools")
             return live
         } catch {
+            // Nothing may read or write a descriptor after it is closed.
+            for (_, transport) in attempts { await transport.disconnect() }
             await process.stop(grace: .seconds(1))
-            throw error is Failure ? error : Failure("\(name) did not start: \(error.localizedDescription)")
+            throw Failure("\(name) did not start: \(error.localizedDescription)")
         }
     }
 
-    private static func connect(_ process: ServerProcess, mode: Client.ProtocolMode, spec: ServerSpec)
+    private static func connect(_ transport: StdioTransport, mode: Client.ProtocolMode, spec: ServerSpec)
         async throws -> (Client, Client.ConnectionInfo, [Tool], [String])
     {
         var configuration = Client.Configuration.default
         configuration.protocolMode = mode
         configuration.requestTimeout = RequestTimeout(.seconds(spec.timeout))
         let client = Client(name: "drowse", version: drowseVersion, configuration: configuration)
-        let info = try await client.connect(
-            transport: StdioTransport(
-                input: FileDescriptor(rawValue: process.output), output: FileDescriptor(rawValue: process.input),
-                maximumMessageLength: 256 << 20))
+        let info = try await client.connect(transport: transport)
         var tools: [Tool] = []
         var cursor: String?
         repeat {

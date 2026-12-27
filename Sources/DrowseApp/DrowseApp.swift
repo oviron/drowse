@@ -50,6 +50,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
+    /// The user opened the app again, perhaps because the icon does not fit in the menu bar.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !popover.isShown { toggle() }
+        return false
+    }
+
     @objc private func toggle() {
         guard let button = item?.button else { return }
         if popover.isShown { return popover.performClose(nil) }

@@ -169,6 +169,18 @@ struct GatewayTests {
         }
     }
 
+    @Test func serverThatExitsAtOnceLeavesNothingBehind() async throws {
+        var spec = sandbox.fake()
+        spec.command = "/usr/bin/true"
+        let before = try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count
+        try await sandbox.gateway(spec) { port in
+            for _ in 0..<150 { #expect(await post(port, "/fake/mcp") == 503) }
+        }
+        let after = try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count
+        // Other tests open some at the same time; a leak would leave 300.
+        #expect(after < before + 150)
+    }
+
     @Test func removedServerIsGoneAndNewOneAppears() async throws {
         let sandbox = sandbox
         try await sandbox.gateway(sandbox.fake()) { port in
