@@ -64,6 +64,7 @@ while let line = readLine() {
                 ])
             }
             let path = input["path"] as! String
+            FileManager.default.createFile(atPath: path + ".begun", contents: nil)
             DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
                 FileManager.default.createFile(atPath: path, contents: nil)
                 text("done")

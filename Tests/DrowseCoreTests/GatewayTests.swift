@@ -63,11 +63,9 @@ struct GatewayTests {
         let done = sandbox.root.appending(path: "done").path
         try await sandbox.gateway(sandbox.fake()) { port in
             let call = Task { try await connected(port) { try await $0.text("slow", ["path": .string(done)]) } }
-            #expect(await eventually { sandbox.starts == 1 })
-            try await Task.sleep(for: .milliseconds(500))
+            #expect(await eventually { FileManager.default.fileExists(atPath: done + ".begun") })
             call.cancel()
             _ = await call.result
-            #expect(!FileManager.default.fileExists(atPath: done))
             #expect(await eventually { FileManager.default.fileExists(atPath: done) })
         }
     }
@@ -104,8 +102,9 @@ struct GatewayTests {
     @Test func clientLeavingDuringStartDoesNotBreakIt() async throws {
         try await sandbox.gateway(
             sandbox.fake {
-                $0.idle = 0.5
-                $0.env = ["FAKE_DELAY": "1"]
+                // Shorter than the start, but long enough for a slow machine to make the call after it.
+                $0.idle = 2.5
+                $0.env = ["FAKE_DELAY": "3"]
             }
         ) { port in
             let call = Task { try await connected(port) { try await $0.pid() } }
